@@ -165,6 +165,8 @@ function buatGas(opsi) {
         return (...args) => {
           if (['appendParagraph', 'appendTable', 'appendTableCell', 'setText', 'insertImage'].includes(prop)) log.push([prop].concat(args.map(teks).filter((x) => x !== undefined)));
           if (prop === 'setAlignment') log.push(['align', String(args[0])]);
+          // Di Google Docs asli, method ini TIDAK mengembalikan elemen (void)
+          if (prop === 'setText' || prop === 'saveAndClose') return undefined;
           return proxy;
         };
       }

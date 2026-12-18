@@ -13,7 +13,7 @@
 
 var APP = {
   NAMA: 'EMBEGEH',
-  VERSI: '2026-12-19.1',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
+  VERSI: '2026-12-19.2',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
   FOLDER: 'EMBEGEH',          // folder utama di Google Drive
   DB_NAMA: 'DB_Utama',
   MAKS_SESI: 100,             // jumlah perangkat login yang diingat (sesi tidak kedaluwarsa)
@@ -1258,7 +1258,10 @@ function susunDokRealisasi_(body, r, nama) {
     return el;
   };
 
-  var judul = gaya(body.getChild(0).asParagraph().setText(r.jenis === JENIS.MASUK ? 'REALISASI BARANG MASUK' : 'REALISASI'), 16, true, '#1f3864');
+  // Catatan: Paragraph.setText() di Google Docs tidak mengembalikan paragraf (void), jadi jangan dirangkai
+  var judul = body.getChild(0).asParagraph();
+  judul.setText(r.jenis === JENIS.MASUK ? 'REALISASI BARANG MASUK' : 'REALISASI');
+  gaya(judul, 16, true, '#1f3864');
   judul.setAlignment(H.CENTER).setSpacingAfter(2);
   gaya(body.appendParagraph(r.judul.toUpperCase()), 11, true, '#1f3864').setAlignment(H.CENTER).setSpacingAfter(2);
   gaya(body.appendParagraph(nama), 8, false, '#777777').setAlignment(H.CENTER).setSpacingAfter(10);

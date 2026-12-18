@@ -80,6 +80,8 @@ function buatKeluar_(data, tanggal, items, user) {
     grupUd[udId].push(it);
   });
   var udRows = bacaTabel_('UD');
+  var nota = pengaturanNota_();
+  var notaAwal = nota.berikutnya;
   var grup = data.grup || (urutanUd.length > 1 ? 'G' + Utilities.formatDate(new Date(), tz_(), 'yyMMddHHmmss') + acak_(3) : '');
   var dibuat = [];
   urutanUd.forEach(function (udId) {
@@ -90,15 +92,15 @@ function buatKeluar_(data, tanggal, items, user) {
       pelangganId: String(data.pelangganId || ''), tanggal: tanggal,
       jam: jamAcak_(ud.jamMulai, ud.jamSelesai),
       tenggat: data.tenggat ? cekTanggal_(data.tenggat, 'Tenggat') : tambahHari_(tanggal, ud.tenggatHari),
-      noNota: ud.desainNota ? ud.prefixNota + Math.floor(num_(ud.noNotaBerikut)) : '',
+      noNota: ud.desainNota ? nota.prefix + (nota.berikutnya++) : '',
       noInv: ud.prefixInv + pad_(Math.floor(num_(ud.noInvBerikut)), num_(ud.digitInv)),
       catatan: String(data.catatan || ''), oleh: user.nama, dibuat: sekarangIso_(), diubah: ''
     };
-    if (ud.desainNota) ud.noNotaBerikut = String(Math.floor(num_(ud.noNotaBerikut)) + 1);
     ud.noInvBerikut = String(Math.floor(num_(ud.noInvBerikut)) + 1);
     ubahBaris_('UD', ud._row, ud);
     dibuat.push(tulisTrxBaru_(t, grupUd[udId]));
   });
+  if (nota.berikutnya !== notaAwal) setPengaturan_('notaBerikut', String(nota.berikutnya));
   return dibuat;
 }
 

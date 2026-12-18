@@ -39,6 +39,14 @@ Aplikasi pengelola **6 UD dalam satu aplikasi**: penjualan, stok gudang bersama,
    - *Who has access*: **Anyone**
    - Klik **Deploy**, lalu salin **Web app URL** (berakhiran `/exec`).
 
+### Mengulang setup & migrasi dari awal
+
+Kalau ingin memulai lagi dari nol (misalnya setelah kode diperbarui), jalankan berurutan di editor Apps Script:
+1. **`mulaiUlangDariNol`**: folder `EMBEGEH` lama (database, arsip, PDF realisasi) dipindah ke Sampah Drive. Spreadsheet INVENTORY lama dan template invoice tidak disentuh.
+2. **`setup`**
+3. **`migrasi`**: nomor nota lama dicocokkan otomatis dari folder nota di Drive, dan nomor nota berikutnya melanjutkan nomor NT terakhir.
+4. Login ulang di aplikasi.
+
 ### 2. GitHub Pages (tampilan)
 
 1. Di repo ini, ubah `docs/js/config.js` dan isi `API_URL` dengan URL Web App tadi.
@@ -48,7 +56,7 @@ Aplikasi pengelola **6 UD dalam satu aplikasi**: penjualan, stok gudang bersama,
 ### 3. Setelah login pertama
 
 1. **Pengaturan → Akun Saya:** ganti password admin.
-2. **Pengaturan → UD:** untuk setiap UD, isi **No. INV berikutnya** dan **No. Nota berikutnya** supaya melanjutkan nomor terakhir, lalu atur **rentang jam nota**.
+2. **Pengaturan → UD:** periksa **nomor nota berikutnya** (satu urutan bersama untuk NAJIYAH, NABILA, dan JANNATUN NAIM, otomatis melanjutkan dari migrasi), isi **No. INV berikutnya** tiap UD, dan atur **rentang jam nota**.
 3. Periksa **Barang** dan **Riwayat** hasil migrasi.
 
 ## Memperbarui aplikasi

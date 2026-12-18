@@ -86,6 +86,9 @@ function buatGas(opsi) {
     getId() { return this.id; }
     getName() { return this.name; }
     getUrl() { return 'https://drive.google.com/drive/folders/' + this.id; }
+    isTrashed() { return !!this.trashed; }
+    setTrashed(v) { this.trashed = v; }
+    getFolders() { return iter(Object.values(folders).filter((f) => f.parent === this && !f.trashed)); }
     getFoldersByName(n) { const l = Object.values(folders).filter((f) => f.parent === this && f.name === n); return iter(l); }
     createFolder(n) { return new Folder(n, this); }
     getFilesByName(n) { return iter(Object.keys(files).filter((id) => files[id].parent === this && files[id].name === n && !files[id].trashed).map((id) => fileObj(id))); }

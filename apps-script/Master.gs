@@ -7,7 +7,6 @@ function udPublik_(r) {
     id: r.id, nama: r.nama, kode: r.kode, baris1: r.baris1, baris2: r.baris2,
     desainNota: r.desainNota, templateId: r.templateId, logoId: r.logoId,
     jamMulai: r.jamMulai, jamSelesai: r.jamSelesai,
-    prefixNota: r.prefixNota, noNotaBerikut: num_(r.noNotaBerikut),
     prefixInv: r.prefixInv, noInvBerikut: num_(r.noInvBerikut), digitInv: num_(r.digitInv),
     tenggatHari: num_(r.tenggatHari), urut: num_(r.urut), aktif: benar_(r.aktif)
   };
@@ -34,11 +33,28 @@ function aksiBootstrap_(data, user) {
     satuan: bacaTabel_('Satuan').map(function (r) { return { id: r.id, nama: r.nama }; }),
     barang: bacaTabel_('Barang').map(barangPublik_),
     pelanggan: bacaTabel_('Pelanggan').map(pelangganPublik_),
+    nota: pengaturanNota_(p),
     bulanBelumDitutup: bulanBelumDitutup_(),
     bulanIni: bulanIni_(),
     hariIni: hariIni_(),
     migrasi: p.migrasiSelesai || ''
   };
+}
+
+function pengaturanNota_(p) {
+  p = p || ambilPengaturan_();
+  return {
+    prefix: p.notaPrefix !== undefined ? p.notaPrefix : NOTA_AWAL.prefix,
+    berikutnya: Math.floor(num_(p.notaBerikut || NOTA_AWAL.berikutnya))
+  };
+}
+
+function aksiSimpanNota_(data) {
+  var n = Math.floor(num_(data.berikutnya));
+  if (n < 1) throw new Error('Nomor nota berikutnya minimal 1.');
+  setPengaturan_('notaPrefix', String(data.prefix || ''));
+  setPengaturan_('notaBerikut', String(n));
+  return pengaturanNota_();
 }
 
 function aksiSimpanUD_(data) {
@@ -48,7 +64,7 @@ function aksiSimpanUD_(data) {
   var jamOk = /^\d{2}:\d{2}$/;
   if (!jamOk.test(data.jamMulai || '') || !jamOk.test(data.jamSelesai || '')) throw new Error('Format jam harus JJ:MM, contoh 09:00.');
   if (data.jamMulai >= data.jamSelesai) throw new Error('Jam mulai harus lebih awal dari jam selesai.');
-  if (num_(data.noNotaBerikut) < 1 || num_(data.noInvBerikut) < 1) throw new Error('Nomor berikutnya minimal 1.');
+  if (num_(data.noInvBerikut) < 1) throw new Error('No. INV berikutnya minimal 1.');
 
   var r = data.id ? rows.filter(function (x) { return x.id === data.id; })[0] : null;
   if (data.id && !r) throw new Error('UD tidak ditemukan.');
@@ -62,8 +78,6 @@ function aksiSimpanUD_(data) {
   o.logoId = ekstrakIdDrive_(data.logoId);
   o.jamMulai = data.jamMulai;
   o.jamSelesai = data.jamSelesai;
-  o.prefixNota = String(data.prefixNota || '');
-  o.noNotaBerikut = String(Math.floor(num_(data.noNotaBerikut)));
   o.prefixInv = String(data.prefixInv || '');
   o.noInvBerikut = String(Math.floor(num_(data.noInvBerikut)));
   o.digitInv = String(Math.max(0, Math.min(10, Math.floor(num_(data.digitInv)))));

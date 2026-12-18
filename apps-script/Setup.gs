@@ -19,7 +19,11 @@ function setup() {
   }
   if (!folder) {
     var it = DriveApp.getRootFolder().getFoldersByName(APP.FOLDER);
-    folder = it.hasNext() ? it.next() : DriveApp.getRootFolder().createFolder(APP.FOLDER);
+    while (it.hasNext()) {
+      var f = it.next();
+      if (!f.isTrashed()) { folder = f; break; }
+    }
+    if (!folder) folder = DriveApp.getRootFolder().createFolder(APP.FOLDER);
     p.setProperty('FOLDER_ID', folder.getId());
   }
   ['Arsip', 'Backup', 'Temp', 'Realisasi'].forEach(function (n) { subfolder_(folder, n); });
@@ -53,6 +57,11 @@ function setup() {
     }));
   }
   if (!bacaTabel_('Pelanggan').length) tambahBaris_('Pelanggan', PELANGGAN_AWAL);
+  var peng = ambilPengaturan_();
+  if (peng.notaBerikut === undefined) {
+    setPengaturan_('notaPrefix', NOTA_AWAL.prefix);
+    setPengaturan_('notaBerikut', NOTA_AWAL.berikutnya);
+  }
   if (!bacaTabel_('Users').length) {
     var salt = buatToken_().slice(0, 16);
     tambahBaris_('Users', [{

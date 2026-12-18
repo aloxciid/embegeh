@@ -26,7 +26,7 @@ var APP = {
 var SKEMA = {
   Users: ['id', 'username', 'nama', 'salt', 'hash', 'aktif', 'dibuat'],
   UD: ['id', 'nama', 'kode', 'baris1', 'baris2', 'desainNota', 'templateId', 'logoId',
-       'jamMulai', 'jamSelesai', 'prefixNota', 'noNotaBerikut',
+       'jamMulai', 'jamSelesai',
        'prefixInv', 'noInvBerikut', 'digitInv', 'tenggatHari', 'urut', 'aktif'],
   Kategori: ['id', 'nama'],
   Satuan: ['id', 'nama'],
@@ -74,9 +74,18 @@ var UD_AWAL = [
 
 var UD_DEFAULT = {
   jamMulai: '09:00', jamSelesai: '21:00',
-  prefixNota: 'NT-', noNotaBerikut: '1',
   prefixInv: '', noInvBerikut: '1', digitInv: '6',
   tenggatHari: '2', aktif: 'TRUE'
+};
+
+// Nomor nota: SATU urutan bersama untuk semua UD yang punya nota (NT-1, NT-2, ...)
+var NOTA_AWAL = { prefix: 'NT-', berikutnya: '1' };
+
+// Folder nota lama di Drive (dibaca saat migrasi untuk mencocokkan nomor nota)
+var FOLDER_NOTA_LAMA = {
+  UD1: '1HllkhA3U_qEvbkiCdsa2xg1s0fJgC9HV', // UD. NAJIYAH
+  UD2: '1qGNzSKPG3jwlo8zY729_83Q1RTqnofdY', // UD. NABILA
+  UD3: '1dH_nYy4D6M5GkRAoanQsv44XwL2KFe99'  // UD. JANNATUN NAIM
 };
 
 var PELANGGAN_AWAL = [
@@ -487,6 +496,7 @@ function rute_() {
     simpanUser:      [aksiSimpanUser_, true, true],
 
     simpanUD:        [aksiSimpanUD_, true, true],
+    simpanNota:      [aksiSimpanNota_, true, true],
     simpanBarang:    [aksiSimpanBarang_, true, true],
     simpanKategori:  [aksiSimpanKategori_, true, true],
     hapusKategori:   [aksiHapusKategori_, true, true],
@@ -584,7 +594,6 @@ function udPublik_(r) {
     id: r.id, nama: r.nama, kode: r.kode, baris1: r.baris1, baris2: r.baris2,
     desainNota: r.desainNota, templateId: r.templateId, logoId: r.logoId,
     jamMulai: r.jamMulai, jamSelesai: r.jamSelesai,
-    prefixNota: r.prefixNota, noNotaBerikut: num_(r.noNotaBerikut),
     prefixInv: r.prefixInv, noInvBerikut: num_(r.noInvBerikut), digitInv: num_(r.digitInv),
     tenggatHari: num_(r.tenggatHari), urut: num_(r.urut), aktif: benar_(r.aktif)
   };
@@ -611,11 +620,28 @@ function aksiBootstrap_(data, user) {
     satuan: bacaTabel_('Satuan').map(function (r) { return { id: r.id, nama: r.nama }; }),
     barang: bacaTabel_('Barang').map(barangPublik_),
     pelanggan: bacaTabel_('Pelanggan').map(pelangganPublik_),
+    nota: pengaturanNota_(p),
     bulanBelumDitutup: bulanBelumDitutup_(),
     bulanIni: bulanIni_(),
     hariIni: hariIni_(),
     migrasi: p.migrasiSelesai || ''
   };
+}
+
+function pengaturanNota_(p) {
+  p = p || ambilPengaturan_();
+  return {
+    prefix: p.notaPrefix !== undefined ? p.notaPrefix : NOTA_AWAL.prefix,
+    berikutnya: Math.floor(num_(p.notaBerikut || NOTA_AWAL.berikutnya))
+  };
+}
+
+function aksiSimpanNota_(data) {
+  var n = Math.floor(num_(data.berikutnya));
+  if (n < 1) throw new Error('Nomor nota berikutnya minimal 1.');
+  setPengaturan_('notaPrefix', String(data.prefix || ''));
+  setPengaturan_('notaBerikut', String(n));
+  return pengaturanNota_();
 }
 
 function aksiSimpanUD_(data) {
@@ -625,7 +651,7 @@ function aksiSimpanUD_(data) {
   var jamOk = /^\d{2}:\d{2}$/;
   if (!jamOk.test(data.jamMulai || '') || !jamOk.test(data.jamSelesai || '')) throw new Error('Format jam harus JJ:MM, contoh 09:00.');
   if (data.jamMulai >= data.jamSelesai) throw new Error('Jam mulai harus lebih awal dari jam selesai.');
-  if (num_(data.noNotaBerikut) < 1 || num_(data.noInvBerikut) < 1) throw new Error('Nomor berikutnya minimal 1.');
+  if (num_(data.noInvBerikut) < 1) throw new Error('No. INV berikutnya minimal 1.');
 
   var r = data.id ? rows.filter(function (x) { return x.id === data.id; })[0] : null;
   if (data.id && !r) throw new Error('UD tidak ditemukan.');
@@ -639,8 +665,6 @@ function aksiSimpanUD_(data) {
   o.logoId = ekstrakIdDrive_(data.logoId);
   o.jamMulai = data.jamMulai;
   o.jamSelesai = data.jamSelesai;
-  o.prefixNota = String(data.prefixNota || '');
-  o.noNotaBerikut = String(Math.floor(num_(data.noNotaBerikut)));
   o.prefixInv = String(data.prefixInv || '');
   o.noInvBerikut = String(Math.floor(num_(data.noInvBerikut)));
   o.digitInv = String(Math.max(0, Math.min(10, Math.floor(num_(data.digitInv)))));
@@ -808,6 +832,8 @@ function buatKeluar_(data, tanggal, items, user) {
     grupUd[udId].push(it);
   });
   var udRows = bacaTabel_('UD');
+  var nota = pengaturanNota_();
+  var notaAwal = nota.berikutnya;
   var grup = data.grup || (urutanUd.length > 1 ? 'G' + Utilities.formatDate(new Date(), tz_(), 'yyMMddHHmmss') + acak_(3) : '');
   var dibuat = [];
   urutanUd.forEach(function (udId) {
@@ -818,15 +844,15 @@ function buatKeluar_(data, tanggal, items, user) {
       pelangganId: String(data.pelangganId || ''), tanggal: tanggal,
       jam: jamAcak_(ud.jamMulai, ud.jamSelesai),
       tenggat: data.tenggat ? cekTanggal_(data.tenggat, 'Tenggat') : tambahHari_(tanggal, ud.tenggatHari),
-      noNota: ud.desainNota ? ud.prefixNota + Math.floor(num_(ud.noNotaBerikut)) : '',
+      noNota: ud.desainNota ? nota.prefix + (nota.berikutnya++) : '',
       noInv: ud.prefixInv + pad_(Math.floor(num_(ud.noInvBerikut)), num_(ud.digitInv)),
       catatan: String(data.catatan || ''), oleh: user.nama, dibuat: sekarangIso_(), diubah: ''
     };
-    if (ud.desainNota) ud.noNotaBerikut = String(Math.floor(num_(ud.noNotaBerikut)) + 1);
     ud.noInvBerikut = String(Math.floor(num_(ud.noInvBerikut)) + 1);
     ubahBaris_('UD', ud._row, ud);
     dibuat.push(tulisTrxBaru_(t, grupUd[udId]));
   });
+  if (nota.berikutnya !== notaAwal) setPengaturan_('notaBerikut', String(nota.berikutnya));
   return dibuat;
 }
 
@@ -1894,7 +1920,11 @@ function setup() {
   }
   if (!folder) {
     var it = DriveApp.getRootFolder().getFoldersByName(APP.FOLDER);
-    folder = it.hasNext() ? it.next() : DriveApp.getRootFolder().createFolder(APP.FOLDER);
+    while (it.hasNext()) {
+      var f = it.next();
+      if (!f.isTrashed()) { folder = f; break; }
+    }
+    if (!folder) folder = DriveApp.getRootFolder().createFolder(APP.FOLDER);
     p.setProperty('FOLDER_ID', folder.getId());
   }
   ['Arsip', 'Backup', 'Temp', 'Realisasi'].forEach(function (n) { subfolder_(folder, n); });
@@ -1928,6 +1958,11 @@ function setup() {
     }));
   }
   if (!bacaTabel_('Pelanggan').length) tambahBaris_('Pelanggan', PELANGGAN_AWAL);
+  var peng = ambilPengaturan_();
+  if (peng.notaBerikut === undefined) {
+    setPengaturan_('notaPrefix', NOTA_AWAL.prefix);
+    setPengaturan_('notaBerikut', NOTA_AWAL.berikutnya);
+  }
   if (!bacaTabel_('Users').length) {
     var salt = buatToken_().slice(0, 16);
     tambahBaris_('Users', [{
@@ -2090,6 +2125,9 @@ function migrasi_() {
     });
   });
 
+  // ---------- Cocokkan nomor nota dari folder nota lama di Drive ----------
+  var hasilNota = cocokkanNotaLama_(semuaT);
+
   // ---------- Bagi per bulan ----------
   var ini = bulanIni_();
   var perBulan = {};
@@ -2118,12 +2156,16 @@ function migrasi_() {
     }
   });
 
+  if (hasilNota.maksNT) setPengaturan_('notaBerikut', String(hasilNota.maksNT + 1));
   setPengaturan_('migrasiSelesai', sekarangIso_());
   console.log('✅ Migrasi selesai.');
   console.log('Kategori ' + kategori.length + ', Satuan ' + satuan.length + ', Barang ' + barang.length);
   console.log('Transaksi baru ' + semuaT.length + ' (dari ' + notaLama.length + ' nota lama, ' + lewati + ' dilewati karena kosong)');
   ringkas.forEach(function (s) { console.log('  ' + s); });
-  return { transaksi: semuaT.length, dilewati: lewati, bulan: ringkas };
+  console.log('Nota lama di Drive: ' + hasilNota.file + ' file, ' + hasilNota.cocok + ' transaksi mendapat nomor nota, ' +
+              hasilNota.tanpaNota + ' transaksi NAJIYAH/NABILA/JANNATUN NAIM tanpa nota yang cocok.');
+  console.log('Nomor nota berikutnya: ' + pengaturanNota_().prefix + pengaturanNota_().berikutnya);
+  return { transaksi: semuaT.length, dilewati: lewati, bulan: ringkas, nota: hasilNota };
 }
 
 var BULAN_EN_ = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8,
@@ -2143,4 +2185,89 @@ function parseTanggalLama_(v) {
   m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return m[1] + '-' + m[2] + '-' + m[3];
   return '';
+}
+
+// ---------- Nomor nota lama ----------
+
+/**
+ * Baca semua file NOTA_<nomor>_<ddmmyyyy>.pdf di folder nota lama (termasuk subfolder bulan),
+ * lalu isi noNota transaksi KELUAR yang UD dan tanggalnya cocok.
+ *  - NT189 → "NT-189" (format sejak Oktober 2026, urutan bersama)
+ *  - format lama (NO11, NoStruk7, 001) dipakai apa adanya
+ *  - satu transaksi pada tanggal itu → pakai file nota yang paling akhir dibuat (cetak ulang terakhir)
+ *  - beberapa transaksi → dipasangkan berurutan
+ */
+function cocokkanNotaLama_(semuaT) {
+  var peta = {}, jumlahFile = 0, maksNT = 0;
+  Object.keys(FOLDER_NOTA_LAMA).forEach(function (udId) {
+    var folder;
+    try { folder = DriveApp.getFolderById(FOLDER_NOTA_LAMA[udId]); } catch (e) { console.log('Folder nota ' + udId + ' tidak bisa dibuka, dilewati.'); return; }
+    peta[udId] = {};
+    jelajahNota_(folder, function (f) {
+      var m = String(f.getName()).match(/^NOTA_(.*)_(\d{2})(\d{2})(\d{4})\.pdf$/i);
+      if (!m) return;
+      jumlahFile++;
+      var token = m[1];
+      var nt = token.match(/^NT(\d+)$/i);
+      if (nt) maksNT = Math.max(maksNT, Number(nt[1]));
+      var no = nt ? 'NT-' + Number(nt[1]) : /^NT$/i.test(token) ? '' : token;
+      if (!no) return;
+      var tgl = m[4] + '-' + m[3] + '-' + m[2];
+      (peta[udId][tgl] = peta[udId][tgl] || []).push({ no: no, dibuat: f.getDateCreated().getTime() });
+    });
+  });
+
+  var grup = {};
+  semuaT.forEach(function (t) {
+    if (t.jenis !== JENIS.KELUAR || !peta[t.udId]) return;
+    var k = t.udId + '|' + t.tanggal;
+    (grup[k] = grup[k] || []).push(t);
+  });
+  var cocok = 0, tanpa = 0;
+  Object.keys(grup).forEach(function (k) {
+    var p = k.split('|');
+    var file = (peta[p[0]][p[1]] || []).slice().sort(function (a, b) { return a.dibuat - b.dibuat; });
+    var trx = grup[k];
+    if (!file.length) { tanpa += trx.length; return; }
+    if (trx.length === 1) {
+      trx[0].noNota = file[file.length - 1].no;
+      cocok++;
+      return;
+    }
+    var unik = [];
+    file.forEach(function (f) { if (unik.indexOf(f.no) === -1) unik.push(f.no); });
+    trx.forEach(function (t, i) {
+      if (unik[i]) { t.noNota = unik[i]; cocok++; } else tanpa++;
+    });
+  });
+  return { file: jumlahFile, cocok: cocok, tanpaNota: tanpa, maksNT: maksNT };
+}
+
+function jelajahNota_(folder, fn) {
+  var files = folder.getFiles();
+  while (files.hasNext()) fn(files.next());
+  var sub = folder.getFolders();
+  while (sub.hasNext()) jelajahNota_(sub.next(), fn);
+}
+
+// ---------- Mulai ulang dari nol ----------
+
+/**
+ * Jalankan `mulaiUlangDariNol` dari editor bila ingin mengulang setup + migrasi.
+ * Folder EMBEGEH (database, arsip, backup, PDF realisasi) dipindah ke Sampah Drive
+ * (masih bisa dipulihkan 30 hari). Spreadsheet INVENTORY lama & template invoice TIDAK disentuh.
+ * Setelah ini jalankan: setup → migrasi.
+ */
+function mulaiUlangDariNol() {
+  var p = props_();
+  var folderId = p.getProperty('FOLDER_ID');
+  if (folderId) {
+    try { DriveApp.getFolderById(folderId).setTrashed(true); } catch (e) { /* sudah tidak ada */ }
+  }
+  var semua = p.getProperties();
+  Object.keys(semua).forEach(function (k) {
+    if (k === 'DB_ID' || k === 'FOLDER_ID' || k.indexOf('sesi_') === 0) p.deleteProperty(k);
+  });
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  console.log('✅ Data EMBEGEH lama dipindah ke Sampah. Sekarang jalankan: setup, lalu migrasi.');
 }

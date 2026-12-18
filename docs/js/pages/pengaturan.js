@@ -25,13 +25,34 @@
 
   // ---------- UD ----------
   function tabUd(w) {
-    w.innerHTML = '<div class="card" style="padding:0">' + App.state.ud.map(function (u) {
+    var nota = App.state.nota || { prefix: 'NT-', berikutnya: 1 };
+    var namaNota = App.state.ud.filter(App.punyaNota).map(function (u) { return u.nama.replace(/^UD\.\s*/, ''); }).join(', ');
+    w.innerHTML = '<div class="card"><h3>Nomor nota</h3>' +
+      '<p class="hint" style="margin-top:0">Satu urutan bersama untuk semua UD yang punya nota (' + esc(namaNota) + '), seperti selama ini: NT-194 JANNATUN NAIM, NT-195 NABILA, NT-196 NAJIYAH, dst.</p>' +
+      '<div class="row wrap"><div class="field" style="flex:0 0 120px"><label class="f">Awalan</label><input class="in" data-nota="prefix" value="' + esc(nota.prefix) + '"></div>' +
+      '<div class="field" style="flex:0 0 160px"><label class="f">Nomor berikutnya</label><input class="in" inputmode="numeric" data-nota="berikutnya" value="' + esc(nota.berikutnya) + '"></div>' +
+      '<button class="btn pri" data-simpan-nota style="margin-top:8px">Simpan</button></div>' +
+      '<div class="hint">Nota berikutnya: <b data-contoh>' + esc(nota.prefix + nota.berikutnya) + '</b></div></div>' +
+      '<div class="card" style="padding:0">' + App.state.ud.map(function (u) {
       return '<div class="list-item" data-id="' + esc(u.id) + '"><div class="grow"><div class="judul">' + esc(u.nama) +
         (u.aktif ? '' : ' <span class="badge">nonaktif</span>') + '</div><div class="meta">' +
-        (App.punyaNota(u) ? 'Nota ' + esc(App.DESAIN_NOTA[u.desainNota].label) + ' · berikutnya ' + esc(u.prefixNota + u.noNotaBerikut) + ' · jam ' + esc(u.jamMulai + '–' + u.jamSelesai) : 'Tanpa nota') +
+        (App.punyaNota(u) ? 'Nota ' + esc(App.DESAIN_NOTA[u.desainNota].label) + ' · jam ' + esc(u.jamMulai + '–' + u.jamSelesai) : 'Tanpa nota') +
         ' · INV berikutnya ' + esc(u.prefixInv + String(u.noInvBerikut).padStart(u.digitInv, '0')) + '</div></div><span class="muted">›</span></div>';
     }).join('') + '</div>';
+    w.oninput = function (e) {
+      if (!e.target.getAttribute('data-nota')) return;
+      w.querySelector('[data-contoh]').textContent = w.querySelector('[data-nota="prefix"]').value + w.querySelector('[data-nota="berikutnya"]').value;
+    };
     w.onclick = function (e) {
+      if (e.target.closest('[data-simpan-nota]')) {
+        var data = { prefix: w.querySelector('[data-nota="prefix"]').value, berikutnya: w.querySelector('[data-nota="berikutnya"]').value };
+        App.proses('Menyimpan…', function () { return App.api('simpanNota', data, { reqId: App.reqId() }); }).then(function (hasil) {
+          App.terapkanMaster({ nota: hasil });
+          App.toast('Nomor nota tersimpan ✓', 'ok');
+          tabUd(w);
+        }).catch(function () {});
+        return;
+      }
       var r = e.target.closest('[data-id]');
       if (r) formUd(App.ud(r.getAttribute('data-id')), function () { tabUd(w); });
     };
@@ -58,8 +79,6 @@
         '<div class="field"><label class="f" data-lbl2>Baris 2</label><input class="in" data-k="baris2" value="' + esc(u.baris2) + '"></div>' +
         '<div class="field"><label class="f">Logo nota (ID atau link file gambar di Drive)</label><input class="in" data-k="logoId" value="' + esc(u.logoId || '') + '" placeholder="kosong = tanpa logo"></div>' +
         '<div class="grid c2">' +
-          '<div class="field"><label class="f">Awalan No. Nota</label><input class="in" data-k="prefixNota" value="' + esc(u.prefixNota) + '"></div>' +
-          '<div class="field"><label class="f">No. Nota berikutnya</label><input class="in" inputmode="numeric" data-k="noNotaBerikut" value="' + esc(u.noNotaBerikut) + '"></div>' +
           '<div class="field"><label class="f">Jam nota acak dari</label><input class="in" type="time" data-k="jamMulai" value="' + esc(u.jamMulai) + '"></div>' +
           '<div class="field"><label class="f">sampai</label><input class="in" type="time" data-k="jamSelesai" value="' + esc(u.jamSelesai) + '"></div>' +
         '</div><div class="hint">Jam diacak saat transaksi dibuat, disimpan, dan tetap bisa diedit per transaksi.</div>' +

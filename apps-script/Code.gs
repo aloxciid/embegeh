@@ -18,6 +18,7 @@ function rute_() {
     simpanUser:      [aksiSimpanUser_, true, true],
 
     simpanUD:        [aksiSimpanUD_, true, true],
+    simpanNota:      [aksiSimpanNota_, true, true],
     simpanBarang:    [aksiSimpanBarang_, true, true],
     simpanKategori:  [aksiSimpanKategori_, true, true],
     hapusKategori:   [aksiHapusKategori_, true, true],

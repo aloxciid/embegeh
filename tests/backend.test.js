@@ -89,7 +89,9 @@ cek('simpan kategori, satuan, barang', () => {
 
 let hasilKeluar;
 cek('penjualan campur 2 UD dipecah per UD dengan nomor & jam', () => {
-  ok(api('simpanUD', Object.assign({}, boot.ud[0], { noNotaBerikut: 189, noInvBerikut: 77, jamMulai: '09:00', jamSelesai: '14:00' }), token));
+  ok(api('simpanUD', Object.assign({}, boot.ud[0], { noInvBerikut: 77, jamMulai: '09:00', jamSelesai: '14:00' }), token));
+  assert.strictEqual(boot.nota.berikutnya, 1);
+  ok(api('simpanNota', { prefix: 'NT-', berikutnya: 189 }, token));
   const r = ok(api('simpanTransaksi', {
     jenis: 'KELUAR', tanggal: '2026-12-18', pelangganId: 'P1', items: [
       { barangId: brgA.id, nama: 'Bawang Merah', qty: 5, satuan: 'KG', harga: 30000, udId: 'UD2' },
@@ -101,7 +103,8 @@ cek('penjualan campur 2 UD dipecah per UD dengan nomor & jam', () => {
   assert.strictEqual(hasilKeluar.length, 2);
   const naj = hasilKeluar.find((t) => t.udId === 'UD1');
   const nab = hasilKeluar.find((t) => t.udId === 'UD2');
-  assert.strictEqual(naj.noNota, 'NT-189');
+  assert.strictEqual(nab.noNota, 'NT-189', 'urutan bersama: UD pertama di input dapat nomor pertama');
+  assert.strictEqual(naj.noNota, 'NT-190');
   assert.strictEqual(naj.noInv, '000077');
   assert.strictEqual(naj.total, 1400000);
   assert.ok(naj.jam >= '09:00:00' && naj.jam < '14:00:00', 'jam dalam rentang: ' + naj.jam);
@@ -111,7 +114,7 @@ cek('penjualan campur 2 UD dipecah per UD dengan nomor & jam', () => {
   assert.strictEqual(nab.items.length, 2);
   assert.ok(naj.grup && naj.grup === nab.grup);
   const ud = ctx.bacaTabel_('UD');
-  assert.strictEqual(ud[0].noNotaBerikut, '190');
+  assert.strictEqual(ctx.ambilPengaturan_().notaBerikut, '191');
   assert.strictEqual(ud[0].noInvBerikut, '78');
   assert.strictEqual(ctx.bacaTabel_('Barang').find((b) => b.id === brgA.id).stok, '3.5');
 });
@@ -147,7 +150,7 @@ cek('edit transaksi: stok disesuaikan, nomor tetap, jam bisa diubah', () => {
   }, token));
   const t = r.transaksi[0];
   assert.strictEqual(t.id, naj.id);
-  assert.strictEqual(t.noNota, 'NT-189');
+  assert.strictEqual(t.noNota, 'NT-190');
   assert.strictEqual(t.jam, '10:59:01');
   assert.strictEqual(t.total, 1050000);
   assert.strictEqual(ctx.bacaTabel_('Barang').find((b) => b.id === brgB.id).stok, '-30');
@@ -248,11 +251,11 @@ cek('backup & pengguna', () => {
 cek('nota PDF lewat Google Docs dengan huruf asli & harga rata kanan', () => {
   const naj = hasilKeluar.find((t) => t.udId === 'UD1');
   const r = ok(api('notaPdf', { id: naj.id, bulan: '2026-12' }, token));
-  assert.strictEqual(r.nama, 'NOTA_NT189_18122026.pdf');
+  assert.strictEqual(r.nama, 'NOTA_NT190_18122026.pdf');
   const log = JSON.parse(Buffer.from(r.base64, 'base64').toString().slice('%PDF-mock '.length));
   const teks = log.filter((x) => x[0] === 'appendParagraph').map((x) => x[1]);
   assert.ok(teks.includes('UD. NAJIYAH'));
-  assert.ok(teks.includes('NT-189   18/12/2026 10:59:01'));
+  assert.ok(teks.includes('NT-190   18/12/2026 10:59:01'));
   const baris = teks.find((x) => x.startsWith('30KG x Rp.35.000'));
   assert.strictEqual(baris.length, 36, 'harga rata kanan 36 karakter: "' + baris + '"');
   assert.ok(baris.endsWith('Rp.1.050.000'));
@@ -369,6 +372,19 @@ cek('migrasi data lama', () => {
     ['5', 'ccc', 'BRG12', '2', 'S4', '', '0', ''],
     ['6', 'ddd', 'BRG12', '5', 'S4', '', '30000', 'UD. NABILA']]);
   m2.ctx.APP.SUMBER_LAMA = lama.getId();
+  const root = m2.gas.global.DriveApp.getRootFolder();
+  const fNaim = root.createFolder('UD. JANNATUN NAIM');
+  const fNab = root.createFolder('UD. NABILA');
+  const fNaj = root.createFolder('UD. NAJIYAH');
+  const sub = fNaim.createFolder('04-26');
+  const file = (folder, name, iso) => { m2.gas.files['f' + name + folder.id] = { kind: 'file', name, parent: folder, created: new Date(iso) }; };
+  file(sub, 'NOTA_006_21042026.pdf', '2026-04-21T10:00:00Z');
+  file(sub, 'NOTA_007_21042026.pdf', '2026-04-21T12:00:00Z'); // cetak ulang terakhir
+  file(fNab, 'NOTA_NO11_21042026.pdf', '2026-04-21T10:00:00Z');
+  file(fNab, 'NOTA_NT218_08122026.pdf', '2026-12-08T10:00:00Z');
+  file(fNab, 'NOTA_NT_16122026.pdf', '2026-12-16T10:00:00Z');
+  file(fNaj, 'catatan.txt', '2026-04-21T10:00:00Z');
+  m2.ctx.FOLDER_NOTA_LAMA = { UD1: fNaj.id, UD2: fNab.id, UD3: fNaim.id };
   const h = m2.ctx.migrasi(); // tanpa setup: migrasi menjalankan setup sendiri
   assert.strictEqual(h.dilewati, 1, 'nota eee tanpa detail dilewati');
   // aaa → 3 transaksi (NABILA, JANNATUN NAIM, tanpa UD); bbb, ccc, ddd → 1 masing-masing
@@ -389,6 +405,19 @@ cek('migrasi data lama', () => {
   assert.strictEqual(tanpaUd.items[0].nama, 'BERAS');
   assert.match(m2.api('login', {}).error || '', /wajib/);
   assert.throws(() => m2.ctx.migrasi(), /sudah pernah/);
+  assert.strictEqual(tahu.noNota, '007', 'nota JANNATUN NAIM: file cetak terakhir');
+  assert.strictEqual(bawang.noNota, 'NO11', 'nota NABILA format lama apa adanya');
+  assert.strictEqual(h.nota.maksNT, 218);
+  assert.strictEqual(m2.ctx.ambilPengaturan_().notaBerikut, '219', 'lanjut dari NT-218');
+  const des = ok(m2.api('daftarTransaksi', { bulan: '2026-12' }, tok)).transaksi;
+  assert.strictEqual(des[0].noNota, '', 'tidak ada file nota bernomor tanggal 16 Des');
+  // mulai ulang dari nol → setup → migrasi lagi
+  m2.ctx.mulaiUlangDariNol();
+  assert.strictEqual(m2.gas.props.DB_ID, undefined);
+  const h2 = m2.ctx.migrasi();
+  assert.strictEqual(h2.transaksi, 6);
+  assert.strictEqual(m2.ctx.bacaTabel_('Users').length, 1);
+  assert.ok(m2.api('login', { username: 'admin', password: 'admin123' }).ok);
 });
 
 console.log((process.exitCode ? '⚠️ ' : '✅ ') + lulus + ' pengujian lulus');

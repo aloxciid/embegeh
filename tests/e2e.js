@@ -37,7 +37,7 @@ const URL = 'http://localhost:' + PORT + '/';
   api('simpanTransaksi', { id: trxNabila.id, bulanLama: '2026-12', jenis: 'KELUAR', tanggal: '2026-12-13', jam: '18:50:48', pelangganId: 'P1', noNota: 'NT-', noInv: trxNabila.noInv,
     items: trxNabila.items }, tok);
   const ud1 = ctx.udPublik_(ctx.bacaTabel_('UD').find((u) => u.id === 'UD1'));
-  api('simpanUD', Object.assign(ud1, { noNotaBerikut: 189 }), tok);
+  api('simpanNota', { prefix: 'NT-', berikutnya: 189 }, tok);
 
   const browser = await chromium.launch();
   const hasil = [];

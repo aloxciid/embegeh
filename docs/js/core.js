@@ -42,7 +42,7 @@
   // ---------- Master data (disimpan di browser supaya cepat) ----------
   App.terapkanMaster = function (d) {
     var s = App.state;
-    ['user', 'ud', 'kategori', 'satuan', 'barang', 'pelanggan', 'bulanIni', 'hariIni', 'bulanBelumDitutup'].forEach(function (k) {
+    ['user', 'ud', 'kategori', 'satuan', 'barang', 'pelanggan', 'nota', 'bulanIni', 'hariIni', 'bulanBelumDitutup'].forEach(function (k) {
       if (d[k] !== undefined) s[k] = d[k];
     });
     try {

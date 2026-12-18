@@ -18,7 +18,7 @@ var APP = {
 var SKEMA = {
   Users: ['id', 'username', 'nama', 'salt', 'hash', 'aktif', 'dibuat'],
   UD: ['id', 'nama', 'kode', 'baris1', 'baris2', 'desainNota', 'templateId', 'logoId',
-       'jamMulai', 'jamSelesai', 'prefixNota', 'noNotaBerikut',
+       'jamMulai', 'jamSelesai',
        'prefixInv', 'noInvBerikut', 'digitInv', 'tenggatHari', 'urut', 'aktif'],
   Kategori: ['id', 'nama'],
   Satuan: ['id', 'nama'],
@@ -66,9 +66,18 @@ var UD_AWAL = [
 
 var UD_DEFAULT = {
   jamMulai: '09:00', jamSelesai: '21:00',
-  prefixNota: 'NT-', noNotaBerikut: '1',
   prefixInv: '', noInvBerikut: '1', digitInv: '6',
   tenggatHari: '2', aktif: 'TRUE'
+};
+
+// Nomor nota: SATU urutan bersama untuk semua UD yang punya nota (NT-1, NT-2, ...)
+var NOTA_AWAL = { prefix: 'NT-', berikutnya: '1' };
+
+// Folder nota lama di Drive (dibaca saat migrasi untuk mencocokkan nomor nota)
+var FOLDER_NOTA_LAMA = {
+  UD1: '1HllkhA3U_qEvbkiCdsa2xg1s0fJgC9HV', // UD. NAJIYAH
+  UD2: '1qGNzSKPG3jwlo8zY729_83Q1RTqnofdY', // UD. NABILA
+  UD3: '1dH_nYy4D6M5GkRAoanQsv44XwL2KFe99'  // UD. JANNATUN NAIM
 };
 
 var PELANGGAN_AWAL = [

@@ -134,6 +134,9 @@ function migrasi_() {
     });
   });
 
+  // ---------- Cocokkan nomor nota dari folder nota lama di Drive ----------
+  var hasilNota = cocokkanNotaLama_(semuaT);
+
   // ---------- Bagi per bulan ----------
   var ini = bulanIni_();
   var perBulan = {};
@@ -162,12 +165,16 @@ function migrasi_() {
     }
   });
 
+  if (hasilNota.maksNT) setPengaturan_('notaBerikut', String(hasilNota.maksNT + 1));
   setPengaturan_('migrasiSelesai', sekarangIso_());
   console.log('✅ Migrasi selesai.');
   console.log('Kategori ' + kategori.length + ', Satuan ' + satuan.length + ', Barang ' + barang.length);
   console.log('Transaksi baru ' + semuaT.length + ' (dari ' + notaLama.length + ' nota lama, ' + lewati + ' dilewati karena kosong)');
   ringkas.forEach(function (s) { console.log('  ' + s); });
-  return { transaksi: semuaT.length, dilewati: lewati, bulan: ringkas };
+  console.log('Nota lama di Drive: ' + hasilNota.file + ' file, ' + hasilNota.cocok + ' transaksi mendapat nomor nota, ' +
+              hasilNota.tanpaNota + ' transaksi NAJIYAH/NABILA/JANNATUN NAIM tanpa nota yang cocok.');
+  console.log('Nomor nota berikutnya: ' + pengaturanNota_().prefix + pengaturanNota_().berikutnya);
+  return { transaksi: semuaT.length, dilewati: lewati, bulan: ringkas, nota: hasilNota };
 }
 
 var BULAN_EN_ = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8,
@@ -187,4 +194,89 @@ function parseTanggalLama_(v) {
   m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return m[1] + '-' + m[2] + '-' + m[3];
   return '';
+}
+
+// ---------- Nomor nota lama ----------
+
+/**
+ * Baca semua file NOTA_<nomor>_<ddmmyyyy>.pdf di folder nota lama (termasuk subfolder bulan),
+ * lalu isi noNota transaksi KELUAR yang UD dan tanggalnya cocok.
+ *  - NT189 → "NT-189" (format sejak Oktober 2026, urutan bersama)
+ *  - format lama (NO11, NoStruk7, 001) dipakai apa adanya
+ *  - satu transaksi pada tanggal itu → pakai file nota yang paling akhir dibuat (cetak ulang terakhir)
+ *  - beberapa transaksi → dipasangkan berurutan
+ */
+function cocokkanNotaLama_(semuaT) {
+  var peta = {}, jumlahFile = 0, maksNT = 0;
+  Object.keys(FOLDER_NOTA_LAMA).forEach(function (udId) {
+    var folder;
+    try { folder = DriveApp.getFolderById(FOLDER_NOTA_LAMA[udId]); } catch (e) { console.log('Folder nota ' + udId + ' tidak bisa dibuka, dilewati.'); return; }
+    peta[udId] = {};
+    jelajahNota_(folder, function (f) {
+      var m = String(f.getName()).match(/^NOTA_(.*)_(\d{2})(\d{2})(\d{4})\.pdf$/i);
+      if (!m) return;
+      jumlahFile++;
+      var token = m[1];
+      var nt = token.match(/^NT(\d+)$/i);
+      if (nt) maksNT = Math.max(maksNT, Number(nt[1]));
+      var no = nt ? 'NT-' + Number(nt[1]) : /^NT$/i.test(token) ? '' : token;
+      if (!no) return;
+      var tgl = m[4] + '-' + m[3] + '-' + m[2];
+      (peta[udId][tgl] = peta[udId][tgl] || []).push({ no: no, dibuat: f.getDateCreated().getTime() });
+    });
+  });
+
+  var grup = {};
+  semuaT.forEach(function (t) {
+    if (t.jenis !== JENIS.KELUAR || !peta[t.udId]) return;
+    var k = t.udId + '|' + t.tanggal;
+    (grup[k] = grup[k] || []).push(t);
+  });
+  var cocok = 0, tanpa = 0;
+  Object.keys(grup).forEach(function (k) {
+    var p = k.split('|');
+    var file = (peta[p[0]][p[1]] || []).slice().sort(function (a, b) { return a.dibuat - b.dibuat; });
+    var trx = grup[k];
+    if (!file.length) { tanpa += trx.length; return; }
+    if (trx.length === 1) {
+      trx[0].noNota = file[file.length - 1].no;
+      cocok++;
+      return;
+    }
+    var unik = [];
+    file.forEach(function (f) { if (unik.indexOf(f.no) === -1) unik.push(f.no); });
+    trx.forEach(function (t, i) {
+      if (unik[i]) { t.noNota = unik[i]; cocok++; } else tanpa++;
+    });
+  });
+  return { file: jumlahFile, cocok: cocok, tanpaNota: tanpa, maksNT: maksNT };
+}
+
+function jelajahNota_(folder, fn) {
+  var files = folder.getFiles();
+  while (files.hasNext()) fn(files.next());
+  var sub = folder.getFolders();
+  while (sub.hasNext()) jelajahNota_(sub.next(), fn);
+}
+
+// ---------- Mulai ulang dari nol ----------
+
+/**
+ * Jalankan `mulaiUlangDariNol` dari editor bila ingin mengulang setup + migrasi.
+ * Folder EMBEGEH (database, arsip, backup, PDF realisasi) dipindah ke Sampah Drive
+ * (masih bisa dipulihkan 30 hari). Spreadsheet INVENTORY lama & template invoice TIDAK disentuh.
+ * Setelah ini jalankan: setup → migrasi.
+ */
+function mulaiUlangDariNol() {
+  var p = props_();
+  var folderId = p.getProperty('FOLDER_ID');
+  if (folderId) {
+    try { DriveApp.getFolderById(folderId).setTrashed(true); } catch (e) { /* sudah tidak ada */ }
+  }
+  var semua = p.getProperties();
+  Object.keys(semua).forEach(function (k) {
+    if (k === 'DB_ID' || k === 'FOLDER_ID' || k.indexOf('sesi_') === 0) p.deleteProperty(k);
+  });
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  console.log('✅ Data EMBEGEH lama dipindah ke Sampah. Sekarang jalankan: setup, lalu migrasi.');
 }

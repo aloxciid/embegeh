@@ -161,6 +161,7 @@ function buatGas(opsi) {
         if (prop === 'getAs') return () => blobPdf(log);
         if (prop === 'getNumRows') return () => 3;
         if (prop === 'getHeight' || prop === 'getWidth') return () => 100;
+        if (prop === 'editAsText') return () => null; // sel tabel kosong di Docs asli tidak punya Text
         return (...args) => {
           if (['appendParagraph', 'appendTable', 'appendTableCell', 'setText', 'insertImage'].includes(prop)) log.push([prop].concat(args.map(teks).filter((x) => x !== undefined)));
           if (prop === 'setAlignment') log.push(['align', String(args[0])]);

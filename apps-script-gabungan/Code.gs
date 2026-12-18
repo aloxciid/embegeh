@@ -1171,7 +1171,15 @@ function aksiSimpanRealisasi_(data, user) {
   tambahBaris_('RealisasiDetail', detail);
 
   var simpanan = bacaRealisasi_(r.id);
-  var pdf = eksporRealisasi_(simpanan);
+  var pdf;
+  try {
+    pdf = eksporRealisasi_(simpanan);
+  } catch (e) {
+    // PDF gagal dibuat: batalkan simpanan supaya tidak ada realisasi tanpa PDF
+    hapusBaris_('RealisasiDetail', simpanan.d.map(function (x) { return x._row; }));
+    hapusBaris_('Realisasi', [simpanan.r._row]);
+    throw new Error('PDF realisasi gagal dibuat: ' + e.message);
+  }
   var o = realPublik_(simpanan.r, simpanan.d);
   o.berubah = false;
   return { realisasi: o, pdf: pdf };
@@ -1263,7 +1271,7 @@ function susunDokRealisasi_(body, r, nama) {
     for (var j = 0; j < 4; j++) {
       var c = info.getRow(i).getCell(j);
       c.setPaddingTop(1).setPaddingBottom(1).setPaddingLeft(0);
-      gaya(c.editAsText(), 9, j % 2 === 0);
+      gaya(c.getChild(0).asParagraph(), 9, j % 2 === 0);
     }
   }
   body.appendParagraph('').setSpacingAfter(4);
@@ -1288,7 +1296,7 @@ function susunDokRealisasi_(body, r, nama) {
       if (b === 0) cell.setBackgroundColor(BIRU);
       else if (akhir) cell.setBackgroundColor(ABU);
       else if (b % 2 === 0) cell.setBackgroundColor('#fafbfd');
-      gaya(cell.editAsText(), b === 0 ? 8 : 8.5, b === 0 || akhir);
+      gaya(cell.getChild(0).asParagraph(), b === 0 ? 8 : 8.5, b === 0 || akhir);
       cell.getChild(0).asParagraph().setAlignment(b === 0 || k === 6 ? H.CENTER : kanan[k] ? H.RIGHT : H.LEFT);
     }
   }
@@ -1313,7 +1321,7 @@ function susunDokRealisasi_(body, r, nama) {
       var c2 = tr.getRow(x).getCell(y);
       c2.setPaddingTop(2).setPaddingBottom(2).setPaddingLeft(4).setPaddingRight(4);
       if (x === 0) c2.setBackgroundColor(BIRU); else if (akhir2) c2.setBackgroundColor(ABU);
-      gaya(c2.editAsText(), x === 0 ? 8 : 8.5, x === 0 || akhir2);
+      gaya(c2.getChild(0).asParagraph(), x === 0 ? 8 : 8.5, x === 0 || akhir2);
       c2.getChild(0).asParagraph().setAlignment(x === 0 ? H.CENTER : y === 0 ? H.LEFT : H.RIGHT);
     }
   }

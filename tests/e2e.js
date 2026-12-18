@@ -138,39 +138,24 @@ const URL = 'http://localhost:' + PORT + '/';
   await page.screenshot({ path: path.join(OUT, '10-pengaturan-ud.png') });
   await page.keyboard.press('Escape');
 
-  // Realisasi: buat → export PDF → proses jadi penjualan
+  // Realisasi: otomatis dari transaksi tanggal PO (18 Des), centang UD, simpan → PDF
   await page.goto(URL + '#/realisasi');
   await page.click('[data-baru]');
-  await page.waitForSelector('.modal .form-trx');
-  await page.fill('.modal [data-f="tanggalPo"]', '2026-12-26');
-  await page.fill('.modal [data-f="tanggalDis"]', '2026-12-27');
-  async function tambahM(kata, qty) {
-    await page.fill('.modal [data-cari]', kata);
-    await page.waitForSelector('.modal .saran:not(.hidden) [data-pilih="0"]');
-    await page.keyboard.press('Enter');
-    await page.locator('.modal [data-items] [data-i="qty"]').last().fill(String(qty));
-  }
-  await tambahM('beras', 132);
-  await tambahM('jagung', 46);
-  await tambahM('tahu', 16);
-  await tambahM('kacang kedelai', 5);
-  await page.screenshot({ path: path.join(OUT, '18-realisasi-form.png') });
-  await page.click('.modal [data-aksi="simpan"]');
-  await page.waitForSelector('.modal [data-a="proses"]');
-  hasil.push('realisasi tersimpan: ' + await page.textContent('.modal h3'));
-  hasil.push('nama file: ' + await page.locator('.modal .modal-body').textContent().then((t) => (t.match(/Realisasi_\S+/) || [''])[0]));
-  await page.screenshot({ path: path.join(OUT, '19-realisasi-detail.png') });
-  await page.click('.modal [data-a="pdf"]');
-  await page.waitForSelector('.modal-bg:last-child a[download]');
-  hasil.push('realisasi PDF: ' + await page.locator('.modal-bg').last().locator('a[download]').getAttribute('download') +
-    ' | drive: ' + (await page.locator('.modal-bg').last().locator('.hint a').count()));
+  await page.waitForSelector('.modal [data-ud-id]');
+  await page.fill('.modal [data-f="tanggalDis"]', '2026-12-19');
+  await page.locator('.modal [data-f="tanggalDis"]').dispatchEvent('change');
+  const udList = await page.locator('.modal [data-ud-id]').count();
+  hasil.push('realisasi: UD tersedia ' + udList);
+  await page.locator('.modal [data-ud-id="UD4"]').uncheck();
+  await page.waitForTimeout(200);
+  hasil.push('pratinjau: ' + (await page.locator('.modal [data-pratinjau] tr').count() - 2) + ' baris tanpa HIKAM | ' + await page.textContent('.modal [data-info-nama]'));
+  await page.screenshot({ path: path.join(OUT, '18-realisasi-baru.png') });
+  await page.click('.modal [data-simpan]');
+  await page.waitForSelector('.modal-bg a[download]');
+  hasil.push('realisasi PDF: ' + await page.locator('.modal-bg').last().locator('a[download]').getAttribute('download'));
+  await page.screenshot({ path: path.join(OUT, '19-realisasi-pdf.png') });
   await page.locator('.modal-bg').last().locator('[data-tutup]').first().click();
-  await page.click('.modal [data-a="proses"]');
-  await page.locator('.modal-bg').last().locator('.btn.pri').click();
-  await page.waitForSelector('.modal h3:text("Penjualan tersimpan ✓")');
-  hasil.push('realisasi diproses: ' + await page.locator('.modal .card').count() + ' transaksi');
-  await page.locator('.modal-bg').last().locator('.btn.pri').click();
-  await page.waitForSelector('.list-item .badge.pri');
+  await page.waitForSelector('.list-item');
   await page.screenshot({ path: path.join(OUT, '20-realisasi-list.png') });
 
   // ================= HP =================

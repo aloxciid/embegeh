@@ -1,20 +1,21 @@
 /**
- * Realisasi: daftar barang satu kali distribusi (boleh campur UD),
- * dibuat SEBELUM nota & invoice.
- *  - Bisa diedit selama belum diproses.
- *  - Export PDF → disimpan di folder Drive EMBEGEH/Realisasi
- *    dengan nama Realisasi_PO{tglPO}DIS{tglDis}_{bulan}_{tahun}, contoh Realisasi_PO26DIS27_09_26.
- *  - "Proses jadi penjualan" → membuat transaksi KELUAR per UD (bertanggal distribusi),
- *    lengkap dengan nomor INV & nota.
+ * Realisasi: rekap transaksi pada TANGGAL PO, dibuat otomatis dari data transaksi.
+ *  - Pilih jenis (KELUAR/MASUK), pelanggan (khusus KELUAR), dan UD yang dicentang (khusus KELUAR).
+ *  - Barang yang sama (UD, barang, satuan, harga sama) digabung jadi satu baris.
+ *  - Saat disimpan langsung jadi PDF di folder Drive EMBEGEH/Realisasi dengan nama
+ *    Realisasi_PO{tglPO}DIS{tglDis}_{bulan}_{tahun}, lalu TERKUNCI (tidak bisa diedit).
+ *    Untuk mengubah: hapus lalu buat baru.
+ *  - Kalau transaksi sumbernya berubah/dihapus setelah realisasi dibuat, realisasi diberi tanda.
  */
 
 function realPublik_(r, detail) {
   return {
-    id: r.id, tanggalPo: r.tanggalPo, tanggalDis: r.tanggalDis, pelangganId: r.pelangganId,
-    catatan: r.catatan, totalQty: num_(r.totalQty), total: num_(r.total), status: r.status || 'DRAFT',
-    trxIds: r.trxIds ? String(r.trxIds).split(',') : [], fileId: r.fileId, namaFile: r.namaFile || namaRealisasi_(r),
-    judul: judulRealisasi_(r),
-    oleh: r.oleh, dibuat: r.dibuat, diubah: r.diubah,
+    id: r.id, jenis: r.jenis || JENIS.KELUAR, tanggalPo: r.tanggalPo, tanggalDis: r.tanggalDis,
+    pelangganId: r.pelangganId, udIds: r.udIds ? String(r.udIds).split(',') : [],
+    catatan: r.catatan, totalQty: num_(r.totalQty), total: num_(r.total),
+    trxIds: r.trxIds ? String(r.trxIds).split(',') : [], fileId: r.fileId,
+    namaFile: r.namaFile || namaRealisasi_(r), judul: judulRealisasi_(r),
+    oleh: r.oleh, dibuat: r.dibuat,
     items: (detail || []).sort(function (a, b) { return num_(a.urut) - num_(b.urut); }).map(function (d) {
       return { barangId: d.barangId, nama: d.nama, qty: num_(d.qty), satuan: d.satuan, harga: num_(d.harga),
                subtotal: num_(d.subtotal), udId: d.udId };
@@ -22,12 +23,12 @@ function realPublik_(r, detail) {
   };
 }
 
-/** Realisasi_PO26DIS27_09_26 → tanggal PO 26, distribusi 27 September 2026 */
+/** Realisasi_PO26DIS27_09_26 → tanggal PO 26, distribusi 27 September 2026 (barang masuk: akhiran _MASUK) */
 function namaRealisasi_(r) {
   var po = String(r.tanggalPo || '').split('-');
   var dis = String(r.tanggalDis || '').split('-');
   if (po.length !== 3 || dis.length !== 3) return 'Realisasi';
-  return 'Realisasi_PO' + po[2] + 'DIS' + dis[2] + '_' + dis[1] + '_' + dis[0].slice(2);
+  return 'Realisasi_PO' + po[2] + 'DIS' + dis[2] + '_' + dis[1] + '_' + dis[0].slice(2) + (r.jenis === JENIS.MASUK ? '_MASUK' : '');
 }
 
 /** Judul mudah dibaca: "PO 26 – Distribusi 27 September 2026" */
@@ -48,64 +49,109 @@ function bacaRealisasi_(id) {
   return { r: r, d: d };
 }
 
+/** Sidik jari transaksi sumber: berubah bila ada transaksi yang diedit, ditambah, atau dihapus. */
+function sidikTrx_(trx) {
+  return trx.map(function (t) { return t.id + '@' + (t.diubah || t.dibuat); }).sort().join('|');
+}
+
+/** Transaksi sumber realisasi: tanggal PO, jenis, pelanggan, UD tercentang. */
+function trxSumber_(tanggalPo, jenis, pelangganId, udIds, cacheBulan) {
+  var bulan = tanggalPo.slice(0, 7);
+  var b = cacheBulan && cacheBulan[bulan] ? cacheBulan[bulan] : bacaBulan_(bulan);
+  if (cacheBulan) cacheBulan[bulan] = b;
+  return b.trx.filter(function (t) {
+    if (t.tanggal !== tanggalPo || t.jenis !== jenis) return false;
+    if (jenis === JENIS.KELUAR) {
+      if (pelangganId && t.pelangganId !== pelangganId) return false;
+      if (udIds && udIds.indexOf(t.udId) === -1) return false;
+    }
+    return true;
+  }).map(function (t) { return trxPublik_(t, b.detail[t.id]); });
+}
+
+/** Gabungkan barang yang sama (UD, barang, satuan, harga) jadi satu baris. */
+function gabungBaris_(trx) {
+  var urutUd = {};
+  bacaTabel_('UD').forEach(function (u) { urutUd[u.id] = num_(u.urut); });
+  var peta = {}, hasil = [];
+  trx.forEach(function (t) {
+    t.items.forEach(function (it) {
+      var k = [t.udId, it.barangId || it.nama.toLowerCase(), it.satuan, it.harga].join('|');
+      if (!peta[k]) {
+        peta[k] = { barangId: it.barangId, nama: it.nama, qty: 0, satuan: it.satuan, harga: it.harga, subtotal: 0, udId: t.udId };
+        hasil.push(peta[k]);
+      }
+      peta[k].qty = bulat_(peta[k].qty + it.qty);
+      peta[k].subtotal = bulat_(peta[k].subtotal + it.subtotal);
+    });
+  });
+  // urutkan per UD (urutan UD di pengaturan), lalu sesuai urutan masuk
+  return hasil.map(function (x, i) { x._i = i; return x; }).sort(function (a, b) {
+    return ((urutUd[a.udId] || 99) - (urutUd[b.udId] || 99)) || (a._i - b._i);
+  });
+}
+
+/** Pratinjau sebelum disimpan: daftar transaksi pada tanggal PO (semua UD) untuk dicentang. */
+function aksiPratinjauRealisasi_(data) {
+  var tPo = cekTanggal_(data.tanggalPo, 'Tanggal PO');
+  var jenis = data.jenis === JENIS.MASUK ? JENIS.MASUK : JENIS.KELUAR;
+  var trx = trxSumber_(tPo, jenis, String(data.pelangganId || ''), null);
+  return { tanggalPo: tPo, jenis: jenis, transaksi: trx };
+}
+
 function aksiDaftarRealisasi_(data) {
   var bulan = String(data.bulan || bulanIni_());
   var rows = bacaTabel_('Realisasi').filter(function (r) { return String(r.tanggalDis).slice(0, 7) === bulan; });
   var ids = {};
   rows.forEach(function (r) { ids[r.id] = []; });
   bacaTabel_('RealisasiDetail').forEach(function (d) { if (ids[d.realId]) ids[d.realId].push(d); });
-  var hasil = rows.map(function (r) { return realPublik_(r, ids[r.id]); });
+  var cache = {};
+  var hasil = rows.map(function (r) {
+    var o = realPublik_(r, ids[r.id]);
+    var sekarang = trxSumber_(r.tanggalPo, o.jenis, r.pelangganId, o.jenis === JENIS.KELUAR ? o.udIds : null, cache);
+    o.berubah = sidikTrx_(sekarang) !== r.sidik;
+    return o;
+  });
   hasil.sort(function (a, b) { return (b.tanggalDis + b.dibuat).localeCompare(a.tanggalDis + a.dibuat); });
   return { bulan: bulan, realisasi: hasil };
 }
 
+/** Simpan realisasi baru → langsung jadi PDF di Drive, lalu terkunci. */
 function aksiSimpanRealisasi_(data, user) {
   var tPo = cekTanggal_(data.tanggalPo, 'Tanggal PO');
   var tDis = cekTanggal_(data.tanggalDis, 'Tanggal distribusi');
-  var items = normalItems_(data.items, JENIS.KELUAR);
-  var barangMap = petaBarang_();
-  items.forEach(function (it) {
-    if (!it.udId) it.udId = (barangMap[it.barangId] || {}).udId || '';
-    if (!it.udId) throw new Error('Pilih UD untuk barang "' + it.nama + '".');
-  });
+  var jenis = data.jenis === JENIS.MASUK ? JENIS.MASUK : JENIS.KELUAR;
+  var pelangganId = jenis === JENIS.KELUAR ? String(data.pelangganId || '') : '';
+  var udIds = jenis === JENIS.KELUAR ? (data.udIds || []).map(String) : [];
+  if (jenis === JENIS.KELUAR && !udIds.length) throw new Error('Centang minimal satu UD.');
 
-  var lama = data.id ? bacaRealisasi_(String(data.id)) : null;
-  if (data.id && !lama) throw new Error('Realisasi tidak ditemukan.');
-  if (lama && lama.r.status === 'DIPROSES') throw new Error('Realisasi sudah diproses jadi penjualan. Ubah transaksinya lewat Riwayat.');
+  var trx = trxSumber_(tPo, jenis, pelangganId, jenis === JENIS.KELUAR ? udIds : null);
+  if (!trx.length) throw new Error('Tidak ada transaksi ' + (jenis === JENIS.MASUK ? 'barang masuk' : 'penjualan') + ' pada tanggal PO ini untuk pilihan tersebut.');
+  var baris = gabungBaris_(trx);
 
-  var r = lama ? lama.r : { id: 'R' + tDis.replace(/-/g, '').slice(2) + '-' + acak_(4), status: 'DRAFT', trxIds: '', fileId: '', oleh: user.nama, dibuat: sekarangIso_() };
-  r.tanggalPo = tPo;
-  r.tanggalDis = tDis;
-  r.pelangganId = String(data.pelangganId || '');
-  r.catatan = String(data.catatan || '');
+  var r = {
+    id: 'R' + tDis.replace(/-/g, '').slice(2) + '-' + acak_(4), jenis: jenis,
+    tanggalPo: tPo, tanggalDis: tDis, pelangganId: pelangganId, udIds: udIds.join(','),
+    catatan: String(data.catatan || ''), trxIds: trx.map(function (t) { return t.id; }).join(','),
+    sidik: sidikTrx_(trx), fileId: '', oleh: user.nama, dibuat: sekarangIso_()
+  };
   r.namaFile = namaRealisasi_(r);
   var q = 0, tot = 0;
-  items.forEach(function (it) { q += it.qty; tot += it.subtotal; });
+  baris.forEach(function (it) { q += it.qty; tot += it.subtotal; });
   r.totalQty = bulat_(q);
   r.total = bulat_(tot);
-  if (lama) r.diubah = sekarangIso_() + ' oleh ' + user.nama;
-
-  var detail = items.map(function (it, i) {
+  var detail = baris.map(function (it, i) {
     return { id: r.id + '-' + (i + 1), realId: r.id, urut: i + 1, barangId: it.barangId, nama: it.nama,
              qty: it.qty, satuan: it.satuan, harga: it.harga, subtotal: it.subtotal, udId: it.udId };
   });
-  if (lama) {
-    hapusBaris_('RealisasiDetail', lama.d.map(function (x) { return x._row; }));
-    ubahBaris_('Realisasi', lama.r._row, r);
-  } else {
-    tambahBaris_('Realisasi', [r]);
-  }
+  tambahBaris_('Realisasi', [r]);
   tambahBaris_('RealisasiDetail', detail);
 
-  // Sudah pernah diekspor? Buat ulang PDF supaya di Drive tidak tersisa versi yang salah.
-  var hasil = realPublik_(r, detail);
-  if (lama && r.fileId) {
-    var baru = bacaRealisasi_(r.id);
-    var pdf = eksporRealisasi_(baru);
-    hasil = realPublik_(baru.r, baru.d);
-    hasil.pdfDiperbarui = pdf.nama;
-  }
-  return hasil;
+  var simpanan = bacaRealisasi_(r.id);
+  var pdf = eksporRealisasi_(simpanan);
+  var o = realPublik_(simpanan.r, simpanan.d);
+  o.berubah = false;
+  return { realisasi: o, pdf: pdf };
 }
 
 function aksiHapusRealisasi_(data) {
@@ -117,39 +163,25 @@ function aksiHapusRealisasi_(data) {
   return { ok: true };
 }
 
-/** Ubah realisasi menjadi transaksi penjualan per UD. */
-function aksiProsesRealisasi_(data, user) {
-  var lama = bacaRealisasi_(String(data.id || ''));
-  if (!lama) throw new Error('Realisasi tidak ditemukan.');
-  if (lama.r.status === 'DIPROSES') throw new Error('Realisasi ini sudah diproses.');
-  var items = lama.d.sort(function (a, b) { return num_(a.urut) - num_(b.urut); }).map(function (d) {
-    return { barangId: d.barangId, nama: d.nama, qty: num_(d.qty), satuan: d.satuan, harga: num_(d.harga),
-             subtotal: num_(d.subtotal), udId: d.udId };
-  });
-  var trx = buatKeluar_({
-    pelangganId: lama.r.pelangganId, grup: lama.r.id,
-    catatan: 'Realisasi ' + judulRealisasi_(lama.r) + (lama.r.catatan ? ' — ' + lama.r.catatan : '')
-  }, lama.r.tanggalDis, items, user);
-  lama.r.status = 'DIPROSES';
-  lama.r.trxIds = trx.map(function (t) { return t.id; }).join(',');
-  lama.r.diubah = sekarangIso_() + ' oleh ' + user.nama;
-  ubahBaris_('Realisasi', lama.r._row, lama.r);
-  return { transaksi: trx, realisasi: realPublik_(lama.r, lama.d) };
-}
-
-// ---------- PDF ----------
-
+/** Ambil PDF realisasi yang tersimpan di Drive (untuk dilihat, dibagikan, diunduh). */
 function aksiRealisasiPdf_(data) {
   var lama = bacaRealisasi_(String(data.id || ''));
   if (!lama) throw new Error('Realisasi tidak ditemukan.');
+  if (lama.r.fileId) {
+    try {
+      var f = DriveApp.getFileById(lama.r.fileId);
+      if (!f.isTrashed()) {
+        return { nama: f.getName(), url: f.getUrl(), fileId: lama.r.fileId, base64: Utilities.base64Encode(f.getBlob().getBytes()) };
+      }
+    } catch (e) { /* file hilang: buat ulang dari data yang tersimpan */ }
+  }
   return eksporRealisasi_(lama);
 }
 
-/** Buat PDF, simpan di folder Realisasi, hapus permanen PDF versi sebelumnya milik realisasi ini. */
+/** Buat PDF dari data realisasi yang tersimpan, simpan di folder Realisasi. */
 function eksporRealisasi_(lama) {
   var r = realPublik_(lama.r, lama.d);
   var nama = namaRealisasi_(lama.r);
-  // Nama bentrok dengan PDF realisasi lain (tanggal sama)? beri akhiran _2, _3, ...
   var dipakai = {};
   bacaTabel_('Realisasi').forEach(function (x) { if (x.id !== lama.r.id && x.fileId) dipakai[x.namaFile] = true; });
   var dasar = nama, n = 2;
@@ -165,7 +197,6 @@ function eksporRealisasi_(lama) {
   } finally {
     hapusPermanen_(doc.getId());
   }
-
   var file = folder.createFile(blob);
   if (lama.r.fileId && lama.r.fileId !== file.getId()) hapusPermanen_(lama.r.fileId);
   lama.r.fileId = file.getId();
@@ -194,14 +225,14 @@ function susunDokRealisasi_(body, r, nama) {
     return el;
   };
 
-  var judul = gaya(body.getChild(0).asParagraph().setText('REALISASI'), 16, true, '#1f3864');
+  var judul = gaya(body.getChild(0).asParagraph().setText(r.jenis === JENIS.MASUK ? 'REALISASI BARANG MASUK' : 'REALISASI'), 16, true, '#1f3864');
   judul.setAlignment(H.CENTER).setSpacingAfter(2);
   gaya(body.appendParagraph(r.judul.toUpperCase()), 11, true, '#1f3864').setAlignment(H.CENTER).setSpacingAfter(2);
   gaya(body.appendParagraph(nama), 8, false, '#777777').setAlignment(H.CENTER).setSpacingAfter(10);
 
   var info = body.appendTable([
-    ['Pelanggan', ': ' + (pel.nama || '-'), 'Tanggal PO', ': ' + tglPanjangId_(r.tanggalPo)],
-    ['Alamat', ': ' + (pel.alamat || '-'), 'Tanggal Distribusi', ': ' + tglPanjangId_(r.tanggalDis)]
+    [r.jenis === JENIS.MASUK ? 'Jenis' : 'Pelanggan', ': ' + (r.jenis === JENIS.MASUK ? 'Barang masuk' : (pel.nama || 'Semua pelanggan')), 'Tanggal PO', ': ' + tglPanjangId_(r.tanggalPo)],
+    [r.jenis === JENIS.MASUK ? '' : 'Alamat', r.jenis === JENIS.MASUK ? '' : ': ' + (pel.alamat || '-'), 'Tanggal Distribusi', ': ' + tglPanjangId_(r.tanggalDis)]
   ]);
   info.setBorderWidth(0);
   [70, 190, 95, 160].forEach(function (w, i) { info.setColumnWidth(i, w); });

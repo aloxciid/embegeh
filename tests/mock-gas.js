@@ -115,7 +115,8 @@ function buatGas(opsi) {
         return fileObj(nid);
       },
       getAs: () => blobPdf(files[id].doc),
-      getBlob: () => blobPdf('logo')
+      getBlob: () => (f.bytes ? { getBytes: () => f.bytes } : blobPdf('logo')),
+      isTrashed: () => !!f.trashed
     };
   }
   const DriveApp = {

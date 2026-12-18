@@ -13,7 +13,7 @@ Aplikasi pengelola **6 UD dalam satu aplikasi**: penjualan, stok gudang bersama,
 | Login | Satu role **Admin** (akses penuh). Tetap login sampai tombol **Keluar** ditekan (tidak ada batas waktu). Kunci 5 menit setelah 5x salah password |
 | Penjualan | Barang dari beberapa UD boleh dicampur dalam satu input. Saat disimpan, otomatis **dipecah per UD**, masing-masing dengan nomor INV dan nota sendiri |
 | Stok | Satu gudang bersama. Stok boleh minus. Ada **Stok Masuk** dan **Opname** (+/−) |
-| Realisasi | Dibuat **sebelum** nota & invoice: tanggal PO, tanggal distribusi, barang dari beberapa UD. Bisa diedit, diekspor ke PDF (disimpan di folder Drive `EMBEGEH/Realisasi` dengan nama `Realisasi_PO26DIS27_09_26`), lalu **diproses jadi penjualan** per UD bertanggal distribusi |
+| Realisasi | Diambil **otomatis dari transaksi pada tanggal PO**: pilih jenis (keluar/masuk), pelanggan, dan centang UD. Barang yang sama digabung. Saat disimpan langsung menjadi PDF di folder Drive `EMBEGEH/Realisasi` (contoh `Realisasi_PO26DIS27_09_26.pdf`) dan **terkunci**. Bisa dilihat, dibagikan (WhatsApp, dll), dan diunduh. Untuk mengubah: hapus lalu buat baru. Bila transaksi sumber berubah, realisasi diberi tanda ⚠ |
 | Nota struk 7,2 cm | Desain **NAJIYAH**, **NABILA**, **JANNATUN NAIM**, dibuat lewat Google Docs dengan kode nota lama, jadi huruf dan ukurannya sama persis. PDF tidak disimpan di Drive. UD lain tidak punya nota |
 | Jam nota | Diacak dalam rentang jam per UD (misal 09:00–14:00), disimpan, dan bisa diedit |
 | Invoice PDF | Memakai **template Google Docs** masing-masing UD. PDF dikirim langsung ke browser dan **tidak disimpan di Drive** |

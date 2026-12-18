@@ -10,6 +10,11 @@
  * Stok barang TIDAK dihitung ulang (memakai STOK GUDANG lama).
  */
 function migrasi() {
+  // Database belum ada? jalankan setup dulu secara otomatis
+  if (!props_().getProperty('DB_ID')) {
+    console.log('Database belum ada, menjalankan setup terlebih dahulu…');
+    setup();
+  }
   var lock = LockService.getScriptLock();
   lock.waitLock(60000);
   try {

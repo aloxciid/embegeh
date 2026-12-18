@@ -357,8 +357,7 @@ cek('migrasi data lama', () => {
     ['5', 'ccc', 'BRG12', '2', 'S4', '', '0', ''],
     ['6', 'ddd', 'BRG12', '5', 'S4', '', '30000', 'UD. NABILA']]);
   m2.ctx.APP.SUMBER_LAMA = lama.getId();
-  m2.ctx.setup();
-  const h = m2.ctx.migrasi();
+  const h = m2.ctx.migrasi(); // tanpa setup: migrasi menjalankan setup sendiri
   assert.strictEqual(h.dilewati, 1, 'nota eee tanpa detail dilewati');
   // aaa → 3 transaksi (NABILA, JANNATUN NAIM, tanpa UD); bbb, ccc, ddd → 1 masing-masing
   assert.strictEqual(h.transaksi, 6);

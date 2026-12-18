@@ -214,6 +214,8 @@ table.t tr.klik:hover td { background: #f8fafb; }
 }
 .total-bar .tot { font-size: 20px; font-weight: 800; }
 @media (max-width: 900px) { .total-bar { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); } }
+/* Di dalam jendela (modal) tidak ada menu bawah: bar total menempel di dasar jendela */
+.modal .total-bar { bottom: -16px; } /* -16px = padding bawah .modal-body */
 
 /* ---------- Modal ---------- */
 .modal-bg {
@@ -221,7 +223,7 @@ table.t tr.klik:hover td { background: #f8fafb; }
   align-items: center; justify-content: center; padding: 16px; animation: muncul .15s ease;
 }
 .modal {
-  background: #fff; border-radius: 16px; width: 100%; max-width: 560px; max-height: calc(100vh - 32px);
+  background: #fff; border-radius: 16px; width: 100%; max-width: 560px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);
   display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.25);
 }
 .modal.lebar { max-width: 860px; }
@@ -231,7 +233,7 @@ table.t tr.klik:hover td { background: #f8fafb; }
 .modal-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 16px; border-top: 1px solid var(--line); flex-wrap: wrap; }
 @media (max-width: 600px) {
   .modal-bg { align-items: flex-end; padding: 0; }
-  .modal { border-radius: 16px 16px 0 0; max-height: 92vh; }
+  .modal { border-radius: 16px 16px 0 0; max-height: 92vh; max-height: 92dvh; }
   .modal-foot .btn { flex: 1; }
 }
 @keyframes muncul { from { opacity: 0; } to { opacity: 1; } }

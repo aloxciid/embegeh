@@ -198,6 +198,11 @@
       '</div>';
     var body = bg.querySelector('.modal-body');
     if (typeof opsi.isi === 'string') body.innerHTML = opsi.isi; else if (opsi.isi) body.appendChild(opsi.isi);
+    // Saat keyboard HP muncul, gulirkan kolom yang sedang diisi ke tengah layar
+    body.addEventListener('focusin', function (e) {
+      if (!/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      setTimeout(function () { e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 300);
+    });
     var foot = bg.querySelector('.modal-foot');
     if (foot && opsi.foot) foot.innerHTML = opsi.foot;
     var m = {

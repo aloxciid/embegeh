@@ -13,6 +13,7 @@
 
 var APP = {
   NAMA: 'EMBEGEH',
+  VERSI: '2026-12-19.1',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
   FOLDER: 'EMBEGEH',          // folder utama di Google Drive
   DB_NAMA: 'DB_Utama',
   MAKS_SESI: 100,             // jumlah perangkat login yang diingat (sesi tidak kedaluwarsa)
@@ -487,7 +488,7 @@ function aksiSimpanUser_(data, user) {
 // fungsi dari file lain belum tentu ada saat file ini dimuat.
 function rute_() {
   return {
-    ping:            [function () { return { ok: true, app: APP.NAMA, waktu: sekarangIso_() }; }, false, false],
+    ping:            [function () { return { ok: true, app: APP.NAMA, versi: APP.VERSI, waktu: sekarangIso_() }; }, false, false],
     login:           [aksiLogin_, false, false],
     logout:          [aksiLogout_, true, false],
     bootstrap:       [aksiBootstrap_, true, false],
@@ -621,6 +622,7 @@ function aksiBootstrap_(data, user) {
     barang: bacaTabel_('Barang').map(barangPublik_),
     pelanggan: bacaTabel_('Pelanggan').map(pelangganPublik_),
     nota: pengaturanNota_(p),
+    versiServer: APP.VERSI,
     bulanBelumDitutup: bulanBelumDitutup_(),
     bulanIni: bulanIni_(),
     hariIni: hariIni_(),

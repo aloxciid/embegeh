@@ -94,7 +94,8 @@ let hasilKeluar;
 cek('penjualan campur 2 UD dipecah per UD dengan nomor & jam', () => {
   const udLain = boot.ud[1].noInvBerikut;
   assert.match(api('simpanUD', Object.assign({}, boot.ud[0], { noInvBerikut: udLain + 5 }), token).error, /terlalu dekat/);
-  boot.ud.slice(1).forEach((u, i) => ok(api('simpanUD', Object.assign({}, u, { noInvBerikut: (i + 2) * 100000 }), token)));
+  // atur nomor INV tetap untuk pengujian (langsung di sheet, tanpa validasi jarak)
+  ctx.bacaTabel_('UD').forEach((u, i) => { u.noInvBerikut = String(i === 0 ? 77 : (i + 1) * 100000); ctx.ubahBaris_('UD', u._row, u); });
   ok(api('simpanUD', Object.assign({}, boot.ud[0], { noInvBerikut: 77, jamMulai: '09:00', jamSelesai: '14:00' }), token));
   assert.strictEqual(boot.nota.berikutnya, 1);
   ok(api('simpanNota', { prefix: 'NT-', berikutnya: 189 }, token));

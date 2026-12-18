@@ -12,6 +12,7 @@ const URL = 'http://localhost:' + PORT + '/';
 
 (async () => {
   const { srv, ctx, gas } = await buatServer(PORT);
+  ctx.APP.VERSI_ASLI = ctx.APP.VERSI;
   // ---- data contoh ----
   const api = (a, d, t) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify({ action: a, data: d, token: t }) } }).s);
   const tok = api('login', { username: 'admin', password: 'admin123' }).data.token;
@@ -157,6 +158,21 @@ const URL = 'http://localhost:' + PORT + '/';
   await page.locator('.modal-bg').last().locator('[data-tutup]').first().click();
   await page.waitForSelector('.list-item');
   await page.screenshot({ path: path.join(OUT, '20-realisasi-list.png') });
+  hasil.push('tombol baris realisasi: ' + (await page.locator('.list-item button').allTextContents()).join(', '));
+  hasil.push('banner versi saat versi sama: ' + (await page.locator('#versi-alert .alert').count()));
+  ctx.APP.VERSI = 'versi-lama-uji';
+  await page.click('#btn-refresh');
+  await page.waitForSelector('#versi-alert .alert');
+  hasil.push('banner versi saat server lama: ' + (await page.textContent('#versi-alert')).slice(0, 60));
+  await page.screenshot({ path: path.join(OUT, '21-banner-versi.png') });
+  ctx.APP.VERSI = ctx.APP.VERSI_ASLI;
+  await page.click('#btn-refresh');
+  await page.waitForFunction(() => !document.querySelector('#versi-alert .alert'));
+  await page.locator('.list-item [data-hapus-baris]').first().click();
+  await page.locator('.modal-bg').last().locator('.btn.red.solid').click();
+  await page.waitForSelector('.toast:text("Realisasi dihapus")');
+  await page.waitForSelector('[data-list] .empty:text("Belum ada")', { timeout: 5000 }).catch(() => {});
+  hasil.push('hapus dari baris: sisa ' + (await page.locator('.list-item').count()) + ' realisasi');
 
   // ================= HP =================
   const hp = await browser.newContext(Object.assign({}, devices['iPhone 13']));

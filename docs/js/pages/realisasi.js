@@ -26,6 +26,7 @@
         var x = data.filter(function (y) { return y.id === r.getAttribute('data-id'); })[0];
         if (!x) return;
         if (e.target.closest('[data-bagikan-real]')) { e.stopPropagation(); bagikan(x, el); return; }
+        if (e.target.closest('[data-hapus-baris]')) { e.stopPropagation(); hapus(x, el, null); return; }
         detail(x, el);
       });
       muat(el);
@@ -50,7 +51,8 @@
           ' · ' + r.items.length + ' barang</div>' +
           '<div class="meta small">📄 ' + esc(r.namaFile) + '</div>' +
           '<div class="row wrap" style="margin-top:8px"><button class="btn sm">👁 Lihat PDF</button>' +
-          (App.bisaBagikan() ? '<button class="btn sm pri" data-bagikan-real>📤 Bagikan</button>' : '') + '</div></div>' +
+          (App.bisaBagikan() ? '<button class="btn sm pri" data-bagikan-real>📤 Bagikan</button>' : '') +
+          '<button class="btn sm red" data-hapus-baris>🗑 Hapus</button></div></div>' +
           '<div class="right nowrap"><b>' + App.rp(r.total) + '</b></div></div>';
       }).join('');
     }).catch(function (e) { list.innerHTML = '<div class="alert red" style="margin:12px">' + esc(e.message) + '</div>'; });

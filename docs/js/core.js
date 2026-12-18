@@ -6,6 +6,7 @@
   var KUNCI_MASTER = 'embegeh_master';
 
   var App = window.App = {
+    VERSI_SERVER: '2026-12-19.1', // harus sama dengan APP.VERSI di Apps Script
     state: {
       token: localStorage.getItem(KUNCI_TOKEN) || '',
       user: null, ud: [], kategori: [], satuan: [], barang: [], pelanggan: [],
@@ -42,7 +43,7 @@
   // ---------- Master data (disimpan di browser supaya cepat) ----------
   App.terapkanMaster = function (d) {
     var s = App.state;
-    ['user', 'ud', 'kategori', 'satuan', 'barang', 'pelanggan', 'nota', 'bulanIni', 'hariIni', 'bulanBelumDitutup'].forEach(function (k) {
+    ['user', 'ud', 'kategori', 'satuan', 'barang', 'pelanggan', 'nota', 'versiServer', 'bulanIni', 'hariIni', 'bulanBelumDitutup'].forEach(function (k) {
       if (d[k] !== undefined) s[k] = d[k];
     });
     try {
@@ -61,7 +62,23 @@
   };
 
   App.muatUlangMaster = function () {
-    return App.api('bootstrap').then(function (d) { App.terapkanMaster(d); return d; });
+    return App.api('bootstrap').then(function (d) {
+      if (!d.versiServer) d.versiServer = 'lama';
+      App.terapkanMaster(d);
+      App.cekVersi();
+      return d;
+    });
+  };
+
+  /** Peringatan bila Apps Script (server) belum diperbarui ke versi yang sama dengan aplikasi. */
+  App.cekVersi = function () {
+    var el = document.getElementById('versi-alert');
+    if (!el) return;
+    var v = App.state.versiServer;
+    if (!v || v === App.VERSI_SERVER) { el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="alert red">⚠ <b>Apps Script (server) belum diperbarui.</b> Versi server: <b>' + App.esc(v) +
+      '</b>, versi aplikasi: <b>' + App.esc(App.VERSI_SERVER) + '</b>. Salin ulang <b>Code.gs</b> dari folder apps-script-gabungan di GitHub, simpan, lalu ' +
+      '<b>Deploy → Manage deployments → ✏️ → Version: New version → Deploy</b>. Setelah itu tekan ⟳.</div>';
   };
 
   App.simpanToken = function (t) {

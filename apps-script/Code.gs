@@ -9,7 +9,7 @@
 // fungsi dari file lain belum tentu ada saat file ini dimuat.
 function rute_() {
   return {
-    ping:            [function () { return { ok: true, app: APP.NAMA, waktu: sekarangIso_() }; }, false, false],
+    ping:            [function () { return { ok: true, app: APP.NAMA, versi: APP.VERSI, waktu: sekarangIso_() }; }, false, false],
     login:           [aksiLogin_, false, false],
     logout:          [aksiLogout_, true, false],
     bootstrap:       [aksiBootstrap_, true, false],

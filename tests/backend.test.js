@@ -261,6 +261,8 @@ cek('realisasi: simpan, edit, nama file, PDF ke folder Realisasi', () => {
     { barangId: brgB.id, nama: 'Kacang Kedelai', qty: 40, satuan: 'KG', harga: 35000, udId: 'UD1' }
   ] }, token));
   assert.strictEqual(real.namaFile, 'Realisasi_PO26DIS27_09_26');
+  assert.strictEqual(real.judul, 'PO 26 – Distribusi 27 September 2026');
+  assert.strictEqual(ctx.judulRealisasi_({ tanggalPo: '2026-08-31', tanggalDis: '2026-09-01' }), 'PO 31 Agustus – Distribusi 1 September 2026');
   assert.strictEqual(real.items[0].udId, 'UD2', 'UD default dari barang');
   assert.strictEqual(real.total, 1550000);
   real = ok(api('simpanRealisasi', Object.assign({}, real, { items: real.items.concat([{ nama: 'Beras', qty: 2, satuan: 'KG', harga: 15000, udId: 'UD4' }]) }), token));
@@ -270,22 +272,37 @@ cek('realisasi: simpan, edit, nama file, PDF ke folder Realisasi', () => {
   const pdf2 = ok(api('realisasiPdf', { id: real.id }, token));
   assert.strictEqual(pdf2.nama, 'Realisasi_PO26DIS27_09_26.pdf');
   const folderReal = Object.values(gas.folders).find((f) => f.name === 'Realisasi');
-  const aktif = Object.values(gas.files).filter((f) => f.parent === folderReal && !f.trashed);
-  assert.strictEqual(aktif.length, 1, 'ekspor ulang menggantikan file lama');
-  assert.notStrictEqual(pdf1.fileId, pdf2.fileId);
+  const diFolder = () => Object.values(gas.files).filter((f) => f.parent === folderReal && !f.trashed);
+  assert.strictEqual(diFolder().length, 1, 'ekspor ulang menggantikan file lama');
+  assert.ok(!gas.files[pdf1.fileId], 'file lama dihapus permanen (tidak di Sampah)');
+  // edit setelah diekspor → PDF dibuat ulang otomatis, nama ikut tanggal baru
+  const diedit = ok(api('simpanRealisasi', Object.assign({}, real, { tanggalDis: '2026-09-28' }), token));
+  assert.strictEqual(diedit.pdfDiperbarui, 'Realisasi_PO26DIS28_09_26.pdf');
+  assert.strictEqual(diFolder().length, 1);
+  assert.strictEqual(diFolder()[0].name, 'Realisasi_PO26DIS28_09_26.pdf');
+  assert.ok(!gas.files[pdf2.fileId]);
+  // realisasi lain dengan tanggal sama tidak menimpa file milik realisasi pertama
+  const lain = ok(api('simpanRealisasi', { tanggalPo: '2026-09-26', tanggalDis: '2026-09-28', pelangganId: 'P1', items: [{ nama: 'Telur', qty: 1, harga: 1, udId: 'UD6' }] }, token));
+  const pdfLain = ok(api('realisasiPdf', { id: lain.id }, token));
+  assert.strictEqual(pdfLain.nama, 'Realisasi_PO26DIS28_09_26_2.pdf');
+  assert.strictEqual(diFolder().length, 2);
+  ok(api('hapusRealisasi', { id: lain.id }, token));
+  assert.strictEqual(diFolder().length, 1, 'hapus realisasi ikut hapus PDF-nya');
+  real = diedit;
+  const pdf3 = { fileId: diedit.fileId };
   const log = JSON.parse(Buffer.from(pdf2.base64, 'base64').toString().slice('%PDF-mock '.length));
   const tabel = log.find((x) => x[0] === 'appendTable' && x[1].includes('NAMA BARANG'));
   assert.ok(tabel[1].includes('UD. HIKAM') && tabel[1].includes('Rp1,580,000'));
   const d = ok(api('daftarRealisasi', { bulan: '2026-09' }, token));
   assert.strictEqual(d.realisasi.length, 1);
-  assert.strictEqual(d.realisasi[0].fileId, pdf2.fileId);
+  assert.strictEqual(d.realisasi[0].fileId, pdf3.fileId);
 });
 
 cek('realisasi diproses jadi penjualan per UD (tanggal distribusi) lalu terkunci', () => {
   const noInvSebelum = ctx.bacaTabel_('UD').find((u) => u.id === 'UD4').noInvBerikut;
   const h = ok(api('prosesRealisasi', { id: real.id }, token, 'proses-1'));
   assert.strictEqual(h.transaksi.length, 3);
-  assert.ok(h.transaksi.every((t) => t.tanggal === '2026-09-27' && t.grup === real.id));
+  assert.ok(h.transaksi.every((t) => t.tanggal === '2026-09-28' && t.grup === real.id));
   assert.strictEqual(h.realisasi.status, 'DIPROSES');
   assert.strictEqual(ctx.bacaTabel_('UD').find((u) => u.id === 'UD4').noInvBerikut, String(Number(noInvSebelum) + 1));
   // kirim ulang (sinyal putus) tidak dobel
@@ -294,7 +311,7 @@ cek('realisasi diproses jadi penjualan per UD (tanggal distribusi) lalu terkunci
   assert.match(api('simpanRealisasi', Object.assign({}, real), token).error, /sudah diproses/);
   const sep = ok(api('daftarTransaksi', { bulan: '2026-09' }, token));
   assert.strictEqual(sep.transaksi.length, 3);
-  assert.match(sep.transaksi[0].catatan, /Realisasi_PO26DIS27_09_26/);
+  assert.match(sep.transaksi[0].catatan, /^Realisasi PO 26 – Distribusi 28 September 2026/);
   // bersihkan supaya uji arsip berikutnya tetap sama
   sep.transaksi.forEach((t) => ok(api('hapusTransaksi', { id: t.id, bulan: '2026-09' }, token)));
   ok(api('hapusRealisasi', { id: real.id }, token));

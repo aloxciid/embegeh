@@ -158,6 +158,7 @@ const URL = 'http://localhost:' + PORT + '/';
   await page.click('.modal [data-aksi="simpan"]');
   await page.waitForSelector('.modal [data-a="proses"]');
   hasil.push('realisasi tersimpan: ' + await page.textContent('.modal h3'));
+  hasil.push('nama file: ' + await page.locator('.modal .modal-body').textContent().then((t) => (t.match(/Realisasi_\S+/) || [''])[0]));
   await page.screenshot({ path: path.join(OUT, '19-realisasi-detail.png') });
   await page.click('.modal [data-a="pdf"]');
   await page.waitForSelector('.modal-bg:last-child a[download]');

@@ -38,11 +38,11 @@
         var pel = App.pelanggan(r.pelangganId);
         var uds = {};
         r.items.forEach(function (i) { uds[i.udId] = 1; });
-        return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="grow"><div class="judul">' + esc(r.namaFile) + ' ' +
+        return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="grow"><div class="judul">' + esc(r.judul) + ' ' +
           (r.status === 'DIPROSES' ? '<span class="badge pri">Sudah jadi penjualan</span>' : '<span class="badge amber">Draft</span>') +
           (r.fileId ? ' <span class="badge blue">PDF</span>' : '') + '</div>' +
-          '<div class="meta">PO ' + esc(App.tglPendek(r.tanggalPo)) + ' · Distribusi ' + esc(App.tglPendek(r.tanggalDis)) + (pel ? ' · ' + esc(pel.nama) : '') + '</div>' +
-          '<div class="meta">' + r.items.length + ' barang · ' + Object.keys(uds).length + ' UD</div></div>' +
+          '<div class="meta">' + (pel ? esc(pel.nama) + ' · ' : '') + r.items.length + ' barang · ' + Object.keys(uds).length + ' UD</div>' +
+          '<div class="meta small">📄 ' + esc(r.namaFile) + '</div></div>' +
           '<div class="right nowrap"><b>' + App.rp(r.total) + '</b></div></div>';
       }).join('');
     }).catch(function (e) { list.innerHTML = '<div class="alert red" style="margin:12px">' + esc(e.message) + '</div>'; });
@@ -50,11 +50,12 @@
 
   function form(r, el) {
     var wadah = document.createElement('div');
-    var m = App.modal({ judul: r ? 'Edit ' + r.namaFile : 'Realisasi baru', isi: wadah, foot: false, lebar: true, tetap: true });
+    var m = App.modal({ judul: r ? 'Edit Realisasi ' + r.judul : 'Realisasi baru', isi: wadah, foot: false, lebar: true, tetap: true });
     wadah.appendChild(App.FormTrx({
       jenis: 'REALISASI', trx: r || undefined,
       onSelesai: function (hasil) {
         m.tutup();
+        if (hasil && hasil.pdfDiperbarui) App.toast('PDF di Drive ikut diperbarui: ' + hasil.pdfDiperbarui, 'ok');
         if (hasil && hasil.tanggalDis) bulan = hasil.tanggalDis.slice(0, 7);
         App.pages.realisasi.render(el);
         if (hasil) setTimeout(function () { detail(hasil, el); }, 300);
@@ -68,6 +69,7 @@
     var h = '<div class="grid c2 small mb">' +
       info('Tanggal PO', App.tglPanjang(r.tanggalPo)) + info('Tanggal distribusi', App.tglPanjang(r.tanggalDis)) +
       info('Pelanggan', pel ? pel.nama : '-') + info('Status', diproses ? 'Sudah jadi penjualan (' + r.trxIds.length + ' transaksi)' : 'Draft') +
+      info('Nama file PDF', r.namaFile + (r.fileId ? ' (tersimpan di Drive)' : ' (belum diekspor)')) +
       (r.catatan ? info('Catatan', r.catatan) : '') + info('Dibuat oleh', r.oleh || '-') + '</div>';
     h += '<div class="tbl-wrap"><table class="t"><tr><th>Barang</th><th class="right">Qty</th><th>Satuan</th><th class="right">Harga</th><th class="right">Jumlah</th><th>UD</th></tr>';
     r.items.forEach(function (it) {
@@ -81,7 +83,7 @@
       (diproses ? '' : '<button class="btn" data-a="edit">✏️ Edit</button>') +
       '<button class="btn" data-a="pdf">📄 Export PDF</button>' +
       (diproses ? '' : '<button class="btn pri" data-a="proses">✅ Proses jadi Penjualan</button>');
-    var m = App.modal({ judul: r.namaFile, isi: h, foot: foot, lebar: true });
+    var m = App.modal({ judul: 'Realisasi ' + r.judul, isi: h, foot: foot, lebar: true });
     m.foot.addEventListener('click', function (e) {
       var a = e.target.closest('[data-a]');
       if (!a) return;
@@ -89,7 +91,7 @@
       if (aksi === 'edit') { m.tutup(); form(r, el); }
       if (aksi === 'pdf') {
         App.proses('Membuat PDF realisasi…', function () { return App.api('realisasiPdf', { id: r.id }, { reqId: App.reqId() }); })
-          .then(function (d) { r.fileId = d.fileId; App.tampilPdf(d.nama.replace(/\.pdf$/, ''), d); muat(el); }).catch(function () {});
+          .then(function (d) { r.fileId = d.fileId; App.tampilPdf('Realisasi ' + r.judul, d); muat(el); }).catch(function () {});
       }
       if (aksi === 'proses') {
         var uds = {};
@@ -106,7 +108,7 @@
         });
       }
       if (aksi === 'hapus') {
-        App.konfirmasi('Hapus realisasi?', diproses ? 'Transaksi penjualan yang sudah dibuat <b>tidak ikut terhapus</b>.' : 'Realisasi ini akan dihapus. File PDF di Drive tidak ikut dihapus.', 'Hapus', true).then(function (ya) {
+        App.konfirmasi('Hapus realisasi?', (r.fileId ? 'File PDF-nya di Drive ikut dihapus. ' : '') + (diproses ? 'Transaksi penjualan yang sudah dibuat <b>tidak ikut terhapus</b>.' : ''), 'Hapus', true).then(function (ya) {
           if (!ya) return;
           App.proses('Menghapus…', function () { return App.api('hapusRealisasi', { id: r.id }, { reqId: App.reqId() }); })
             .then(function () { m.tutup(); App.toast('Realisasi dihapus', 'ok'); muat(el); }).catch(function () {});

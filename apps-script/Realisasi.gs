@@ -13,6 +13,7 @@ function realPublik_(r, detail) {
     id: r.id, tanggalPo: r.tanggalPo, tanggalDis: r.tanggalDis, pelangganId: r.pelangganId,
     catatan: r.catatan, totalQty: num_(r.totalQty), total: num_(r.total), status: r.status || 'DRAFT',
     trxIds: r.trxIds ? String(r.trxIds).split(',') : [], fileId: r.fileId, namaFile: r.namaFile || namaRealisasi_(r),
+    judul: judulRealisasi_(r),
     oleh: r.oleh, dibuat: r.dibuat, diubah: r.diubah,
     items: (detail || []).sort(function (a, b) { return num_(a.urut) - num_(b.urut); }).map(function (d) {
       return { barangId: d.barangId, nama: d.nama, qty: num_(d.qty), satuan: d.satuan, harga: num_(d.harga),
@@ -27,6 +28,17 @@ function namaRealisasi_(r) {
   var dis = String(r.tanggalDis || '').split('-');
   if (po.length !== 3 || dis.length !== 3) return 'Realisasi';
   return 'Realisasi_PO' + po[2] + 'DIS' + dis[2] + '_' + dis[1] + '_' + dis[0].slice(2);
+}
+
+/** Judul mudah dibaca: "PO 26 – Distribusi 27 September 2026" */
+function judulRealisasi_(r) {
+  var po = String(r.tanggalPo || '').split('-');
+  var dis = String(r.tanggalDis || '').split('-');
+  if (po.length !== 3 || dis.length !== 3) return 'Realisasi';
+  var bln = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  var sama = po[0] === dis[0] && po[1] === dis[1];
+  var tPo = Number(po[2]) + (sama ? '' : ' ' + bln[Number(po[1]) - 1] + (po[0] !== dis[0] ? ' ' + po[0] : ''));
+  return 'PO ' + tPo + ' – Distribusi ' + Number(dis[2]) + ' ' + bln[Number(dis[1]) - 1] + ' ' + dis[0];
 }
 
 function bacaRealisasi_(id) {
@@ -84,12 +96,22 @@ function aksiSimpanRealisasi_(data, user) {
     tambahBaris_('Realisasi', [r]);
   }
   tambahBaris_('RealisasiDetail', detail);
-  return realPublik_(r, detail);
+
+  // Sudah pernah diekspor? Buat ulang PDF supaya di Drive tidak tersisa versi yang salah.
+  var hasil = realPublik_(r, detail);
+  if (lama && r.fileId) {
+    var baru = bacaRealisasi_(r.id);
+    var pdf = eksporRealisasi_(baru);
+    hasil = realPublik_(baru.r, baru.d);
+    hasil.pdfDiperbarui = pdf.nama;
+  }
+  return hasil;
 }
 
 function aksiHapusRealisasi_(data) {
   var lama = bacaRealisasi_(String(data.id || ''));
   if (!lama) throw new Error('Realisasi tidak ditemukan.');
+  if (lama.r.fileId) hapusPermanen_(lama.r.fileId);
   hapusBaris_('RealisasiDetail', lama.d.map(function (x) { return x._row; }));
   hapusBaris_('Realisasi', [lama.r._row]);
   return { ok: true };
@@ -106,7 +128,7 @@ function aksiProsesRealisasi_(data, user) {
   });
   var trx = buatKeluar_({
     pelangganId: lama.r.pelangganId, grup: lama.r.id,
-    catatan: lama.r.namaFile + (lama.r.catatan ? ' — ' + lama.r.catatan : '')
+    catatan: 'Realisasi ' + judulRealisasi_(lama.r) + (lama.r.catatan ? ' — ' + lama.r.catatan : '')
   }, lama.r.tanggalDis, items, user);
   lama.r.status = 'DIPROSES';
   lama.r.trxIds = trx.map(function (t) { return t.id; }).join(',');
@@ -120,10 +142,20 @@ function aksiProsesRealisasi_(data, user) {
 function aksiRealisasiPdf_(data) {
   var lama = bacaRealisasi_(String(data.id || ''));
   if (!lama) throw new Error('Realisasi tidak ditemukan.');
+  return eksporRealisasi_(lama);
+}
+
+/** Buat PDF, simpan di folder Realisasi, hapus permanen PDF versi sebelumnya milik realisasi ini. */
+function eksporRealisasi_(lama) {
   var r = realPublik_(lama.r, lama.d);
   var nama = namaRealisasi_(lama.r);
-  var folder = subfolder_(folderUtama_(), 'Realisasi');
+  // Nama bentrok dengan PDF realisasi lain (tanggal sama)? beri akhiran _2, _3, ...
+  var dipakai = {};
+  bacaTabel_('Realisasi').forEach(function (x) { if (x.id !== lama.r.id && x.fileId) dipakai[x.namaFile] = true; });
+  var dasar = nama, n = 2;
+  while (dipakai[nama]) nama = dasar + '_' + (n++);
 
+  var folder = subfolder_(folderUtama_(), 'Realisasi');
   var doc = DocumentApp.create('TEMP_' + nama);
   var blob;
   try {
@@ -134,12 +166,8 @@ function aksiRealisasiPdf_(data) {
     hapusPermanen_(doc.getId());
   }
 
-  // Ganti file lama (nama sama / ekspor sebelumnya) supaya tidak dobel
-  var it = folder.getFilesByName(nama + '.pdf');
-  while (it.hasNext()) it.next().setTrashed(true);
-  if (lama.r.fileId) { try { DriveApp.getFileById(lama.r.fileId).setTrashed(true); } catch (e) { /* sudah tidak ada */ } }
-
   var file = folder.createFile(blob);
+  if (lama.r.fileId && lama.r.fileId !== file.getId()) hapusPermanen_(lama.r.fileId);
   lama.r.fileId = file.getId();
   lama.r.namaFile = nama;
   ubahBaris_('Realisasi', lama.r._row, lama.r);
@@ -168,7 +196,8 @@ function susunDokRealisasi_(body, r, nama) {
 
   var judul = gaya(body.getChild(0).asParagraph().setText('REALISASI'), 16, true, '#1f3864');
   judul.setAlignment(H.CENTER).setSpacingAfter(2);
-  gaya(body.appendParagraph(nama), 9, false, '#555555').setAlignment(H.CENTER).setSpacingAfter(10);
+  gaya(body.appendParagraph(r.judul.toUpperCase()), 11, true, '#1f3864').setAlignment(H.CENTER).setSpacingAfter(2);
+  gaya(body.appendParagraph(nama), 8, false, '#777777').setAlignment(H.CENTER).setSpacingAfter(10);
 
   var info = body.appendTable([
     ['Pelanggan', ': ' + (pel.nama || '-'), 'Tanggal PO', ': ' + tglPanjangId_(r.tanggalPo)],

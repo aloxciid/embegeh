@@ -10,7 +10,7 @@ Aplikasi pengelola **6 UD dalam satu aplikasi**: penjualan, stok gudang bersama,
 
 | Fitur | Keterangan |
 |---|---|
-| Login | Satu role **Admin** (akses penuh). Sesi 6 jam sejak aktivitas terakhir, kunci 5 menit setelah 5x salah password |
+| Login | Satu role **Admin** (akses penuh). Tetap login sampai tombol **Keluar** ditekan (tidak ada batas waktu). Kunci 5 menit setelah 5x salah password |
 | Penjualan | Barang dari beberapa UD boleh dicampur dalam satu input. Saat disimpan, otomatis **dipecah per UD**, masing-masing dengan nomor INV dan nota sendiri |
 | Stok | Satu gudang bersama. Stok boleh minus. Ada **Stok Masuk** dan **Opname** (+/−) |
 | Realisasi | Dibuat **sebelum** nota & invoice: tanggal PO, tanggal distribusi, barang dari beberapa UD. Bisa diedit, diekspor ke PDF (disimpan di folder Drive `EMBEGEH/Realisasi` dengan nama `Realisasi_PO26DIS27_09_26`), lalu **diproses jadi penjualan** per UD bertanggal distribusi |

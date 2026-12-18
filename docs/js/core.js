@@ -76,7 +76,7 @@
     if (t && !karenaSesi) App.api('logout').catch(function () {});
     document.getElementById('app').classList.add('hidden');
     document.getElementById('login').classList.remove('hidden');
-    if (karenaSesi) App.toast('Sesi berakhir. Silakan login lagi.', 'err');
+    if (karenaSesi) App.toast('Silakan login lagi.', 'err');
   };
 
   // ---------- Pencarian master ----------

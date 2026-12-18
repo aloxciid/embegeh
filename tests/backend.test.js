@@ -49,6 +49,18 @@ cek('login salah ditolak, login benar dapat token', () => {
   assert.strictEqual(api('bootstrap', {}, 'tokenpalsu').kode, 'SESI');
 });
 
+cek('sesi tidak kedaluwarsa: tetap login walau cache dikosongkan & lewat berhari-hari', () => {
+  Object.keys(gas.cacheData).forEach((k) => delete gas.cacheData[k]);
+  gas.setSekarang('2026-12-25T10:00:00+08:00');
+  assert.ok(api('bootstrap', {}, token).ok);
+  gas.setSekarang('2026-12-18T10:00:00+08:00');
+  const t2 = ok(api('login', { username: 'admin', password: 'admin123' })).token;
+  ok(api('logout', {}, t2));
+  assert.strictEqual(api('bootstrap', {}, t2).kode, 'SESI', 'setelah Keluar token tidak berlaku');
+  assert.ok(api('bootstrap', {}, token).ok, 'perangkat lain tetap login');
+  assert.ok(!Object.values(gas.props).includes(token), 'token asli tidak disimpan');
+});
+
 cek('kunci login setelah 5x salah', () => {
   ok(api('simpanUser', { username: 'budi', nama: 'Budi', password: 'rahasia1' }, token));
   for (let i = 0; i < 5; i++) api('login', { username: 'budi', password: 'x' });

@@ -15,7 +15,7 @@ var APP = {
   NAMA: 'EMBEGEH',
   FOLDER: 'EMBEGEH',          // folder utama di Google Drive
   DB_NAMA: 'DB_Utama',
-  SESSION_DETIK: 6 * 60 * 60, // 6 jam sejak aktivitas terakhir (maks CacheService)
+  MAKS_SESI: 100,             // jumlah perangkat login yang diingat (sesi tidak kedaluwarsa)
   MAKS_GAGAL_LOGIN: 5,
   KUNCI_LOGIN_DETIK: 5 * 60,
   SIMPAN_BACKUP: 8,           // jumlah backup mingguan yang disimpan
@@ -350,33 +350,61 @@ function aksiLogin_(data) {
 
   cache.remove(kunciGagal);
   var token = buatToken_();
-  cache.put('sess_' + token, u.id, APP.SESSION_DETIK);
+  simpanSesi_(token, u.id);
   return { token: token, user: userPublik_(u) };
 }
 
-/** Periksa token; perpanjang masa berlaku setiap ada aktivitas. */
+// ---------- Sesi permanen ----------
+// Sesi disimpan di Script Properties (tidak kedaluwarsa). Login berlaku terus
+// sampai tombol Keluar ditekan, atau akun dinonaktifkan admin.
+// Yang disimpan hanya hash token, bukan token aslinya.
+
+function kunciSesi_(token) {
+  var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(token));
+  return 'sesi_' + b.map(function (x) { return ('0' + (x & 0xff).toString(16)).slice(-2); }).join('').slice(0, 40);
+}
+
+function simpanSesi_(token, userId) {
+  var p = props_();
+  p.setProperty(kunciSesi_(token), JSON.stringify({ u: userId, t: Date.now() }));
+  // Batasi jumlah sesi tersimpan: buang yang paling lama tidak dipakai
+  var semua = p.getProperties();
+  var sesi = Object.keys(semua).filter(function (k) { return k.indexOf('sesi_') === 0; });
+  if (sesi.length > APP.MAKS_SESI) {
+    sesi.map(function (k) { var v = {}; try { v = JSON.parse(semua[k]); } catch (e) { /* rusak */ } return { k: k, t: v.t || 0 }; })
+      .sort(function (a, b) { return a.t - b.t; })
+      .slice(0, sesi.length - APP.MAKS_SESI)
+      .forEach(function (x) { p.deleteProperty(x.k); });
+  }
+}
+
+/** Periksa token. Sesi tidak kedaluwarsa. */
 function cekSesi_(token) {
   if (!token) throw kesalahanSesi_();
-  var cache = CacheService.getScriptCache();
-  var userId = cache.get('sess_' + token);
-  if (!userId) throw kesalahanSesi_();
-  var u = cariUser_(function (r) { return r.id === userId; });
+  var kunci = kunciSesi_(token);
+  var p = props_();
+  var isi = p.getProperty(kunci);
+  if (!isi) throw kesalahanSesi_();
+  var s;
+  try { s = JSON.parse(isi); } catch (e) { throw kesalahanSesi_(); }
+  var u = cariUser_(function (r) { return r.id === s.u; });
   if (!u || !benar_(u.aktif)) {
-    cache.remove('sess_' + token);
+    p.deleteProperty(kunci);
     throw kesalahanSesi_();
   }
-  cache.put('sess_' + token, userId, APP.SESSION_DETIK);
+  // catat waktu terakhir dipakai (paling sering sekali sehari, supaya ringan)
+  if (Date.now() - (s.t || 0) > 24 * 60 * 60 * 1000) p.setProperty(kunci, JSON.stringify({ u: s.u, t: Date.now() }));
   return u;
 }
 
 function kesalahanSesi_() {
-  var e = new Error('Sesi berakhir. Silakan login lagi.');
+  var e = new Error('Anda sudah keluar. Silakan login lagi.');
   e.kode = 'SESI';
   return e;
 }
 
 function aksiLogout_(data, user, token) {
-  CacheService.getScriptCache().remove('sess_' + token);
+  props_().deleteProperty(kunciSesi_(token));
   return { ok: true };
 }
 

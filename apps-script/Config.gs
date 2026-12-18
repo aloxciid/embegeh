@@ -7,7 +7,7 @@ var APP = {
   NAMA: 'EMBEGEH',
   FOLDER: 'EMBEGEH',          // folder utama di Google Drive
   DB_NAMA: 'DB_Utama',
-  SESSION_DETIK: 6 * 60 * 60, // 6 jam sejak aktivitas terakhir (maks CacheService)
+  MAKS_SESI: 100,             // jumlah perangkat login yang diingat (sesi tidak kedaluwarsa)
   MAKS_GAGAL_LOGIN: 5,
   KUNCI_LOGIN_DETIK: 5 * 60,
   SIMPAN_BACKUP: 8,           // jumlah backup mingguan yang disimpan

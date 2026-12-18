@@ -38,6 +38,9 @@ cek('setup membuat database, UD, admin, trigger', () => {
   assert.strictEqual(ctx.bacaTabel_('Users').length, 1);
   assert.strictEqual(ctx.bacaTabel_('Pelanggan').length, 1);
   assert.strictEqual(gas.triggers.length, 2);
+  const inv = ctx.bacaTabel_('UD').map((u) => Number(u.noInvBerikut));
+  assert.ok(inv.every((n) => n >= 100000 && n <= 999999), 'nomor INV awal 6 digit acak: ' + inv);
+  assert.strictEqual(new Set(inv.map((n) => Math.floor(n / 100000))).size, 6, 'setiap UD di blok berbeda');
 });
 
 let token;
@@ -89,6 +92,9 @@ cek('simpan kategori, satuan, barang', () => {
 
 let hasilKeluar;
 cek('penjualan campur 2 UD dipecah per UD dengan nomor & jam', () => {
+  const udLain = boot.ud[1].noInvBerikut;
+  assert.match(api('simpanUD', Object.assign({}, boot.ud[0], { noInvBerikut: udLain + 5 }), token).error, /terlalu dekat/);
+  boot.ud.slice(1).forEach((u, i) => ok(api('simpanUD', Object.assign({}, u, { noInvBerikut: (i + 2) * 100000 }), token)));
   ok(api('simpanUD', Object.assign({}, boot.ud[0], { noInvBerikut: 77, jamMulai: '09:00', jamSelesai: '14:00' }), token));
   assert.strictEqual(boot.nota.berikutnya, 1);
   ok(api('simpanNota', { prefix: 'NT-', berikutnya: 189 }, token));

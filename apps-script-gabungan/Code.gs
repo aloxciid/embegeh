@@ -652,6 +652,13 @@ function aksiSimpanUD_(data) {
   if (!jamOk.test(data.jamMulai || '') || !jamOk.test(data.jamSelesai || '')) throw new Error('Format jam harus JJ:MM, contoh 09:00.');
   if (data.jamMulai >= data.jamSelesai) throw new Error('Jam mulai harus lebih awal dari jam selesai.');
   if (num_(data.noInvBerikut) < 1) throw new Error('No. INV berikutnya minimal 1.');
+  // Nomor INV tidak boleh bertabrakan dengan urutan UD lain (jarak minimal 10.000)
+  rows.forEach(function (x) {
+    if (x.id === data.id || String(x.prefixInv || '') !== String(data.prefixInv || '')) return;
+    if (Math.abs(num_(x.noInvBerikut) - num_(data.noInvBerikut)) < 10000) {
+      throw new Error('No. INV terlalu dekat dengan nomor ' + x.nama + ' (' + x.noInvBerikut + '). Pilih nomor yang berjauhan supaya tidak pernah sama.');
+    }
+  });
 
   var r = data.id ? rows.filter(function (x) { return x.id === data.id; })[0] : null;
   if (data.id && !r) throw new Error('UD tidak ditemukan.');
@@ -1980,11 +1987,13 @@ function setup() {
 
   // 3. Data awal
   if (!bacaTabel_('UD').length) {
+    var awalInv = nomorInvAcak_(UD_AWAL.length);
     tambahBaris_('UD', UD_AWAL.map(function (u, i) {
       var o = {};
       Object.keys(UD_DEFAULT).forEach(function (k) { o[k] = UD_DEFAULT[k]; });
       Object.keys(u).forEach(function (k) { o[k] = u[k]; });
       o.urut = String(i + 1);
+      o.noInvBerikut = String(awalInv[i]);
       return o;
     }));
   }
@@ -2015,6 +2024,22 @@ function setup() {
   console.log('Database: ' + ss.getUrl());
   console.log('Login awal: admin / admin123 (segera ganti password di aplikasi).');
   console.log('Langkah berikutnya: jalankan fungsi migrasi untuk memindahkan data lama.');
+}
+
+/**
+ * Nomor INV awal acak 6 digit, satu "blok" ratusan ribu berbeda per UD
+ * (misal 318274, 604911, ...). Nomor lalu naik satu per invoice, sehingga
+ * tidak akan pernah sama dengan nomor UD lain.
+ */
+function nomorInvAcak_(n) {
+  var blok = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  for (var i = blok.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = blok[i]; blok[i] = blok[j]; blok[j] = t;
+  }
+  var hasil = [];
+  for (var k = 0; k < n; k++) hasil.push(blok[k % 9] * 100000 + Math.floor(Math.random() * 50000));
+  return hasil;
 }
 
 // ======================================================================

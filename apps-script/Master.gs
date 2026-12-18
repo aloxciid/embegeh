@@ -65,6 +65,13 @@ function aksiSimpanUD_(data) {
   if (!jamOk.test(data.jamMulai || '') || !jamOk.test(data.jamSelesai || '')) throw new Error('Format jam harus JJ:MM, contoh 09:00.');
   if (data.jamMulai >= data.jamSelesai) throw new Error('Jam mulai harus lebih awal dari jam selesai.');
   if (num_(data.noInvBerikut) < 1) throw new Error('No. INV berikutnya minimal 1.');
+  // Nomor INV tidak boleh bertabrakan dengan urutan UD lain (jarak minimal 10.000)
+  rows.forEach(function (x) {
+    if (x.id === data.id || String(x.prefixInv || '') !== String(data.prefixInv || '')) return;
+    if (Math.abs(num_(x.noInvBerikut) - num_(data.noInvBerikut)) < 10000) {
+      throw new Error('No. INV terlalu dekat dengan nomor ' + x.nama + ' (' + x.noInvBerikut + '). Pilih nomor yang berjauhan supaya tidak pernah sama.');
+    }
+  });
 
   var r = data.id ? rows.filter(function (x) { return x.id === data.id; })[0] : null;
   if (data.id && !r) throw new Error('UD tidak ditemukan.');

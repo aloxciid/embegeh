@@ -56,7 +56,7 @@ Kalau ingin memulai lagi dari nol (misalnya setelah kode diperbarui), jalankan b
 ### 3. Setelah login pertama
 
 1. **Pengaturan → Akun Saya:** ganti password admin.
-2. **Pengaturan → UD:** periksa **nomor nota berikutnya** (satu urutan bersama untuk NAJIYAH, NABILA, dan JANNATUN NAIM, otomatis melanjutkan dari migrasi), isi **No. INV berikutnya** tiap UD, dan atur **rentang jam nota**.
+2. **Pengaturan → UD:** periksa **nomor nota berikutnya** (satu urutan bersama untuk NAJIYAH, NABILA, dan JANNATUN NAIM, otomatis melanjutkan dari migrasi), periksa **No. INV berikutnya** tiap UD (awalnya acak 6 digit dan berbeda blok per UD, lalu naik satu per invoice, jadi tidak pernah sama antar-UD), dan atur **rentang jam nota**.
 3. Periksa **Barang** dan **Riwayat** hasil migrasi.
 
 ## Memperbarui aplikasi

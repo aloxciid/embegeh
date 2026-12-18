@@ -7,6 +7,7 @@
   var esc = App.esc;
   var bulan = '';
   var data = [];
+  var cachePdf = {}; // id → PDF yang sudah diambil (supaya Bagikan langsung jalan)
 
   App.pages.realisasi = {
     judul: 'Realisasi',
@@ -23,7 +24,9 @@
         var r = e.target.closest('[data-id]');
         if (!r) return;
         var x = data.filter(function (y) { return y.id === r.getAttribute('data-id'); })[0];
-        if (x) detail(x, el);
+        if (!x) return;
+        if (e.target.closest('[data-bagikan-real]')) { e.stopPropagation(); bagikan(x, el); return; }
+        detail(x, el);
       });
       muat(el);
     }
@@ -45,7 +48,9 @@
           (r.berubah ? ' <span class="badge amber">⚠ transaksi berubah</span>' : '') + '</div>' +
           '<div class="meta">' + (keluar ? esc(pel ? pel.nama : 'Semua pelanggan') + ' · ' + esc(r.udIds.map(namaUdPendek).join(', ')) : 'Barang masuk') +
           ' · ' + r.items.length + ' barang</div>' +
-          '<div class="meta small">📄 ' + esc(r.namaFile) + '</div></div>' +
+          '<div class="meta small">📄 ' + esc(r.namaFile) + '</div>' +
+          '<div class="row wrap" style="margin-top:8px"><button class="btn sm">👁 Lihat PDF</button>' +
+          (App.bisaBagikan() ? '<button class="btn sm pri" data-bagikan-real>📤 Bagikan</button>' : '') + '</div></div>' +
           '<div class="right nowrap"><b>' + App.rp(r.total) + '</b></div></div>';
       }).join('');
     }).catch(function (e) { list.innerHTML = '<div class="alert red" style="margin:12px">' + esc(e.message) + '</div>'; });
@@ -173,6 +178,7 @@
         bulan = hasil.realisasi.tanggalDis.slice(0, 7);
         App.pages.realisasi.render(el);
         App.toast('Realisasi tersimpan sebagai PDF ✓', 'ok');
+        cachePdf[hasil.realisasi.id] = hasil.pdf;
         bukaPdf(hasil.realisasi, hasil.pdf, el);
       }).catch(function () {});
     };
@@ -185,8 +191,27 @@
     m.foot.querySelector('[data-hapus-real]').onclick = function () { hapus(r, el, m); };
   }
 
+  function ambilPdf(r) {
+    if (cachePdf[r.id]) return Promise.resolve(cachePdf[r.id]);
+    return App.proses('Mengambil PDF…', function () { return App.api('realisasiPdf', { id: r.id }); })
+      .then(function (pdf) { cachePdf[r.id] = pdf; return pdf; });
+  }
+
+  /** Bagikan file PDF langsung (tanpa mengunduh). */
+  function bagikan(r, el) {
+    var sudahAda = !!cachePdf[r.id];
+    ambilPdf(r).then(function (pdf) {
+      var blob = App.blobPdf(pdf.base64);
+      if (sudahAda) return App.bagikanPdf(blob, pdf.nama);
+      // PDF baru diambil dari server: browser butuh ketukan baru untuk membuka menu share
+      var m = App.modal({ judul: 'PDF siap dibagikan', isi: '<div class="empty">📄<br><b>' + esc(pdf.nama) + '</b></div>',
+        foot: '<button class="btn" data-tutup>Batal</button><button class="btn pri" data-share>📤 Bagikan sekarang</button>' });
+      m.foot.querySelector('[data-share]').onclick = function () { m.tutup(); App.bagikanPdf(blob, pdf.nama); };
+    }).catch(function () {});
+  }
+
   function detail(r, el) {
-    App.proses('Membuka PDF…', function () { return App.api('realisasiPdf', { id: r.id }); }).then(function (pdf) {
+    ambilPdf(r).then(function (pdf) {
       bukaPdf(r, pdf, el);
       if (r.berubah) App.toast('Transaksi sumber sudah berubah sejak realisasi ini dibuat. Hapus lalu buat baru bila perlu diperbarui.', 'err');
     }).catch(function () {});
@@ -197,6 +222,7 @@
       if (!ya) return;
       App.proses('Menghapus…', function () { return App.api('hapusRealisasi', { id: r.id }, { reqId: App.reqId() }); }).then(function () {
         if (m) m.tutup();
+        delete cachePdf[r.id];
         App.toast('Realisasi dihapus', 'ok');
         muat(el);
       }).catch(function () {});

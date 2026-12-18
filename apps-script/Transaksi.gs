@@ -1,0 +1,255 @@
+/**
+ * Transaksi:
+ *  - KELUAR : penjualan. Satu input boleh berisi barang dari beberapa UD,
+ *             server memecahnya menjadi satu transaksi per UD (nomor INV/nota sendiri-sendiri).
+ *  - MASUK  : stok masuk ke gudang bersama.
+ *  - OPNAME : penyesuaian stok (qty boleh plus/minus).
+ * Stok boleh minus.
+ */
+
+/** Di file mana data bulan ini berada (DB utama atau file arsip). */
+function lokasiBulan_(bulan) {
+  var idx = bacaTabel_('Arsip_Index').filter(function (r) { return r.bulan === bulan; })[0];
+  if (idx) return { ss: bukaSS_(idx.fileId), arsip: true, fileId: idx.fileId };
+  return { ss: dbUtama_(), arsip: false };
+}
+
+function trxPublik_(t, items) {
+  return {
+    id: t.id, jenis: t.jenis, grup: t.grup, udId: t.udId, pelangganId: t.pelangganId,
+    tanggal: t.tanggal, jam: t.jam, tenggat: t.tenggat, noNota: t.noNota, noInv: t.noInv,
+    totalQty: num_(t.totalQty), total: num_(t.total), catatan: t.catatan, oleh: t.oleh,
+    dibuat: t.dibuat, diubah: t.diubah,
+    items: (items || []).sort(function (a, b) { return num_(a.urut) - num_(b.urut); }).map(function (d) {
+      return { barangId: d.barangId, nama: d.nama, qty: num_(d.qty), satuan: d.satuan, harga: num_(d.harga), subtotal: num_(d.subtotal) };
+    })
+  };
+}
+
+/** Semua transaksi pada bulan tertentu, lengkap dengan detailnya. */
+function bacaBulan_(bulan) {
+  var lok = lokasiBulan_(bulan);
+  var trx = bacaTabel_('Transaksi', lok.ss).filter(function (t) { return String(t.tanggal).slice(0, 7) === bulan; });
+  var ids = {};
+  trx.forEach(function (t) { ids[t.id] = []; });
+  bacaTabel_('Detail', lok.ss).forEach(function (d) { if (ids[d.trxId]) ids[d.trxId].push(d); });
+  return { lok: lok, trx: trx, detail: ids };
+}
+
+function aksiDaftarTransaksi_(data) {
+  var bulan = String(data.bulan || bulanIni_());
+  if (!/^\d{4}-\d{2}$/.test(bulan)) throw new Error('Bulan tidak valid.');
+  var b = bacaBulan_(bulan);
+  var hasil = b.trx.map(function (t) { return trxPublik_(t, b.detail[t.id]); });
+  hasil.sort(function (a, b2) {
+    return (b2.tanggal + b2.jam + b2.dibuat).localeCompare(a.tanggal + a.jam + a.dibuat);
+  });
+  return { bulan: bulan, arsip: b.lok.arsip, transaksi: hasil };
+}
+
+// ---------- Simpan ----------
+
+function aksiSimpanTransaksi_(data, user) {
+  var jenis = String(data.jenis || '');
+  if (!JENIS[jenis]) throw new Error('Jenis transaksi tidak valid.');
+  var tanggal = cekTanggal_(data.tanggal);
+  var items = normalItems_(data.items, jenis);
+
+  if (data.id) return { transaksi: [ubahTransaksi_(data, jenis, tanggal, items, user)] };
+
+  var barangMap = petaBarang_();
+  if (jenis === JENIS.KELUAR) {
+    var grupUd = {};
+    var urutanUd = [];
+    items.forEach(function (it) {
+      var udId = it.udId || (barangMap[it.barangId] || {}).udId || '';
+      if (!udId) throw new Error('Pilih UD untuk barang "' + it.nama + '".');
+      if (!grupUd[udId]) { grupUd[udId] = []; urutanUd.push(udId); }
+      grupUd[udId].push(it);
+    });
+    var udRows = bacaTabel_('UD');
+    var grup = urutanUd.length > 1 ? 'G' + Utilities.formatDate(new Date(), tz_(), 'yyMMddHHmmss') + acak_(3) : '';
+    var dibuat = [];
+    urutanUd.forEach(function (udId) {
+      var ud = udRows.filter(function (u) { return u.id === udId; })[0];
+      if (!ud) throw new Error('UD ' + udId + ' tidak ditemukan.');
+      var t = {
+        id: idTrx_(tanggal), jenis: jenis, grup: grup, udId: udId,
+        pelangganId: String(data.pelangganId || ''), tanggal: tanggal,
+        jam: jamAcak_(ud.jamMulai, ud.jamSelesai),
+        tenggat: data.tenggat ? cekTanggal_(data.tenggat, 'Tenggat') : tambahHari_(tanggal, ud.tenggatHari),
+        noNota: ud.desainNota ? ud.prefixNota + Math.floor(num_(ud.noNotaBerikut)) : '',
+        noInv: ud.prefixInv + pad_(Math.floor(num_(ud.noInvBerikut)), num_(ud.digitInv)),
+        catatan: String(data.catatan || ''), oleh: user.nama, dibuat: sekarangIso_(), diubah: ''
+      };
+      if (ud.desainNota) ud.noNotaBerikut = String(Math.floor(num_(ud.noNotaBerikut)) + 1);
+      ud.noInvBerikut = String(Math.floor(num_(ud.noInvBerikut)) + 1);
+      ubahBaris_('UD', ud._row, ud);
+      dibuat.push(tulisTrxBaru_(t, grupUd[udId]));
+    });
+    return { transaksi: dibuat };
+  }
+
+  var t2 = {
+    id: idTrx_(tanggal), jenis: jenis, grup: '', udId: String(data.udId || ''),
+    pelangganId: '', tanggal: tanggal, jam: Utilities.formatDate(new Date(), tz_(), 'HH:mm:ss'),
+    tenggat: '', noNota: '', noInv: '', catatan: String(data.catatan || ''),
+    oleh: user.nama, dibuat: sekarangIso_(), diubah: ''
+  };
+  return { transaksi: [tulisTrxBaru_(t2, items)] };
+}
+
+function normalItems_(items, jenis) {
+  if (!items || !items.length) throw new Error('Belum ada barang.');
+  return items.map(function (it, i) {
+    var qty = bulat_(num_(it.qty));
+    var nama = String(it.nama || '').trim();
+    if (!nama) throw new Error('Nama barang baris ' + (i + 1) + ' kosong.');
+    if (jenis === JENIS.OPNAME ? qty === 0 : qty <= 0) throw new Error('Jumlah "' + nama + '" tidak valid.');
+    var harga = num_(it.harga);
+    return {
+      barangId: String(it.barangId || ''), nama: nama, qty: qty, satuan: String(it.satuan || ''),
+      harga: harga, subtotal: bulat_(qty * harga), udId: String(it.udId || '')
+    };
+  });
+}
+
+function tulisTrxBaru_(t, items) {
+  var bulan = t.tanggal.slice(0, 7);
+  var lok = lokasiBulan_(bulan);
+  hitungTotal_(t, items);
+  var detail = items.map(function (it, i) {
+    return { id: t.id + '-' + (i + 1), trxId: t.id, urut: i + 1, barangId: it.barangId, nama: it.nama,
+             qty: it.qty, satuan: it.satuan, harga: it.harga, subtotal: it.subtotal };
+  });
+  tambahBaris_('Transaksi', [t], lok.ss);
+  tambahBaris_('Detail', detail, lok.ss);
+  terapkanStok_(t.jenis, detail, 1);
+  if (lok.arsip) hitungRekap_(bulan);
+  return trxPublik_(t, detail);
+}
+
+function hitungTotal_(t, items) {
+  var q = 0, tot = 0;
+  items.forEach(function (it) { q += it.qty; tot += it.subtotal; });
+  t.totalQty = bulat_(q);
+  t.total = bulat_(tot);
+}
+
+function ubahTransaksi_(data, jenis, tanggal, items, user) {
+  var bulanLama = String(data.bulanLama || tanggal.slice(0, 7));
+  var lama = cariTrx_(data.id, bulanLama);
+  if (!lama) throw new Error('Transaksi tidak ditemukan (mungkin sudah dihapus).');
+  if (lama.trx.jenis !== jenis) throw new Error('Jenis transaksi tidak boleh diubah.');
+
+  var jam = String(data.jam || lama.trx.jam || '');
+  if (jam && !/^\d{2}:\d{2}(:\d{2})?$/.test(jam)) throw new Error('Format jam harus JJ:MM:DD.');
+  if (jam.length === 5) jam += ':00';
+
+  // 1. kembalikan stok & hapus data lama
+  terapkanStok_(jenis, lama.detail, -1);
+  hapusBaris_('Detail', lama.detail.map(function (d) { return d._row; }), lama.lok.ss);
+  hapusBaris_('Transaksi', [lama.trx._row], lama.lok.ss);
+
+  // 2. tulis data baru dengan ID & nomor yang sama (atau yang diubah admin)
+  var t = {
+    id: lama.trx.id, jenis: jenis, grup: lama.trx.grup,
+    udId: jenis === JENIS.KELUAR ? lama.trx.udId : String(data.udId || lama.trx.udId || ''),
+    pelangganId: jenis === JENIS.KELUAR ? String(data.pelangganId || '') : '',
+    tanggal: tanggal, jam: jam,
+    tenggat: jenis === JENIS.KELUAR ? (data.tenggat ? cekTanggal_(data.tenggat, 'Tenggat') : lama.trx.tenggat) : '',
+    noNota: data.noNota !== undefined ? String(data.noNota) : lama.trx.noNota,
+    noInv: data.noInv !== undefined ? String(data.noInv) : lama.trx.noInv,
+    catatan: String(data.catatan || ''), oleh: lama.trx.oleh,
+    dibuat: lama.trx.dibuat, diubah: sekarangIso_() + ' oleh ' + user.nama
+  };
+  var hasil = tulisTrxBaru_(t, items);
+  if (lama.lok.arsip && bulanLama !== tanggal.slice(0, 7)) hitungRekap_(bulanLama);
+  return hasil;
+}
+
+function cariTrx_(id, bulan) {
+  var lok = lokasiBulan_(bulan);
+  var trx = bacaTabel_('Transaksi', lok.ss).filter(function (t) { return t.id === id; })[0];
+  if (!trx) return null;
+  var detail = bacaTabel_('Detail', lok.ss).filter(function (d) { return d.trxId === id; });
+  return { lok: lok, trx: trx, detail: detail };
+}
+
+function aksiHapusTransaksi_(data) {
+  var bulan = String(data.bulan || '');
+  var lama = cariTrx_(String(data.id || ''), bulan);
+  if (!lama) throw new Error('Transaksi tidak ditemukan (mungkin sudah dihapus).');
+  terapkanStok_(lama.trx.jenis, lama.detail, -1);
+  hapusBaris_('Detail', lama.detail.map(function (d) { return d._row; }), lama.lok.ss);
+  hapusBaris_('Transaksi', [lama.trx._row], lama.lok.ss);
+  if (lama.lok.arsip) hitungRekap_(bulan);
+  return { ok: true };
+}
+
+// ---------- Stok ----------
+
+function petaBarang_() {
+  var m = {};
+  bacaTabel_('Barang').forEach(function (b) { m[b.id] = b; });
+  return m;
+}
+
+/** arah = 1 untuk menerapkan transaksi, -1 untuk membatalkannya. */
+function terapkanStok_(jenis, detail, arah) {
+  var delta = {};
+  var ada = false;
+  detail.forEach(function (d) {
+    if (!d.barangId) return;
+    var q = num_(d.qty);
+    var tanda = jenis === JENIS.KELUAR ? -1 : 1;
+    delta[d.barangId] = (delta[d.barangId] || 0) + tanda * q * arah;
+    ada = true;
+  });
+  if (!ada) return;
+  var ss = dbUtama_();
+  var sh = ss.getSheetByName('Barang');
+  var n = sh.getLastRow();
+  if (n < 2) return;
+  var kolId = SKEMA.Barang.indexOf('id') + 1;
+  var kolStok = SKEMA.Barang.indexOf('stok') + 1;
+  var ids = sh.getRange(2, kolId, n - 1, 1).getValues();
+  var rStok = sh.getRange(2, kolStok, n - 1, 1);
+  var stok = rStok.getValues();
+  var berubah = false;
+  for (var i = 0; i < ids.length; i++) {
+    var id = String(ids[i][0]);
+    if (delta[id]) {
+      stok[i][0] = String(bulat_(num_(stok[i][0]) + delta[id]));
+      berubah = true;
+    }
+  }
+  if (berubah) rStok.setNumberFormat('@').setValues(stok);
+}
+
+// ---------- Utilitas ----------
+
+function idTrx_(tanggal) {
+  return 'T' + tanggal.replace(/-/g, '').slice(2) + '-' + acak_(5);
+}
+
+function pad_(n, digit) {
+  var s = String(n);
+  while (s.length < digit) s = '0' + s;
+  return s;
+}
+
+/** Jam acak (JJ:MM:DD) di antara jamMulai dan jamSelesai. */
+function jamAcak_(mulai, selesai) {
+  var a = keMenit_(mulai || '09:00');
+  var b = keMenit_(selesai || '21:00');
+  if (b <= a) b = a + 60;
+  var detik = a * 60 + Math.floor(Math.random() * ((b - a) * 60));
+  var j = Math.floor(detik / 3600), m = Math.floor((detik % 3600) / 60), d = detik % 60;
+  return pad_(j, 2) + ':' + pad_(m, 2) + ':' + pad_(d, 2);
+}
+
+function keMenit_(hhmm) {
+  var p = String(hhmm).split(':');
+  return Number(p[0]) * 60 + Number(p[1] || 0);
+}

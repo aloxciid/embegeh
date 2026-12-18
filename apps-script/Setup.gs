@@ -1,0 +1,77 @@
+/**
+ * Jalankan fungsi `setup` SEKALI dari editor Apps Script.
+ * Aman dijalankan ulang: tidak menghapus data yang sudah ada.
+ *
+ * Membuat:
+ *  - Folder Drive "EMBEGEH" (+ Arsip, Backup, Temp)
+ *  - Spreadsheet DB_Utama dengan semua sheet
+ *  - Data awal 6 UD, pelanggan SPPG Sukaraja 3, akun admin / admin123
+ *  - Trigger arsip bulanan (tanggal 1, 01.00) & backup mingguan (Minggu)
+ */
+function setup() {
+  var p = props_();
+
+  // 1. Folder
+  var folder = null;
+  var folderId = p.getProperty('FOLDER_ID');
+  if (folderId) {
+    try { folder = DriveApp.getFolderById(folderId); } catch (e) { folder = null; }
+  }
+  if (!folder) {
+    var it = DriveApp.getRootFolder().getFoldersByName(APP.FOLDER);
+    folder = it.hasNext() ? it.next() : DriveApp.getRootFolder().createFolder(APP.FOLDER);
+    p.setProperty('FOLDER_ID', folder.getId());
+  }
+  ['Arsip', 'Backup', 'Temp'].forEach(function (n) { subfolder_(folder, n); });
+
+  // 2. Database
+  var ss = null;
+  var dbId = p.getProperty('DB_ID');
+  if (dbId) {
+    try { ss = SpreadsheetApp.openById(dbId); } catch (e) { ss = null; }
+  }
+  if (!ss) {
+    ss = SpreadsheetApp.create(APP.DB_NAMA);
+    DriveApp.getFileById(ss.getId()).moveTo(folder);
+    p.setProperty('DB_ID', ss.getId());
+  }
+  _ssCache[ss.getId()] = ss;
+
+  Object.keys(SKEMA).forEach(function (nama) { siapkanSheet_(ss, nama); });
+  ss.getSheets().forEach(function (sh) {
+    if (!SKEMA[sh.getName()] && sh.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sh);
+  });
+
+  // 3. Data awal
+  if (!bacaTabel_('UD').length) {
+    tambahBaris_('UD', UD_AWAL.map(function (u, i) {
+      var o = {};
+      Object.keys(UD_DEFAULT).forEach(function (k) { o[k] = UD_DEFAULT[k]; });
+      Object.keys(u).forEach(function (k) { o[k] = u[k]; });
+      o.urut = String(i + 1);
+      return o;
+    }));
+  }
+  if (!bacaTabel_('Pelanggan').length) tambahBaris_('Pelanggan', PELANGGAN_AWAL);
+  if (!bacaTabel_('Users').length) {
+    var salt = buatToken_().slice(0, 16);
+    tambahBaris_('Users', [{
+      id: 'U1', username: 'admin', nama: 'Admin', salt: salt,
+      hash: hashPassword_('admin123', salt), aktif: 'TRUE', dibuat: sekarangIso_()
+    }]);
+  }
+
+  // 4. Trigger
+  var nama = ['tutupBulanOtomatis', 'backupMingguan'];
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (nama.indexOf(t.getHandlerFunction()) !== -1) ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('tutupBulanOtomatis').timeBased().onMonthDay(1).atHour(1).create();
+  ScriptApp.newTrigger('backupMingguan').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(2).create();
+
+  console.log('✅ Setup selesai.');
+  console.log('Folder  : ' + folder.getUrl());
+  console.log('Database: ' + ss.getUrl());
+  console.log('Login awal: admin / admin123 (segera ganti password di aplikasi).');
+  console.log('Langkah berikutnya: jalankan fungsi migrasi untuk memindahkan data lama.');
+}

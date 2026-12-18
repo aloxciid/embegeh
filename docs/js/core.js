@@ -6,7 +6,7 @@
   var KUNCI_MASTER = 'embegeh_master';
 
   var App = window.App = {
-    VERSI_SERVER: '2026-12-19.3', // harus sama dengan APP.VERSI di Apps Script
+    VERSI_SERVER: '2026-12-19.4', // harus sama dengan APP.VERSI di Apps Script
     state: {
       token: localStorage.getItem(KUNCI_TOKEN) || '',
       user: null, ud: [], kategori: [], satuan: [], barang: [], pelanggan: [],

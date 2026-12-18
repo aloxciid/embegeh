@@ -13,7 +13,7 @@
 
 var APP = {
   NAMA: 'EMBEGEH',
-  VERSI: '2026-12-19.3',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
+  VERSI: '2026-12-19.4',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
   FOLDER: 'EMBEGEH',          // folder utama di Google Drive
   DB_NAMA: 'DB_Utama',
   MAKS_SESI: 100,             // jumlah perangkat login yang diingat (sesi tidak kedaluwarsa)
@@ -27,7 +27,7 @@ var APP = {
 var SKEMA = {
   Users: ['id', 'username', 'nama', 'salt', 'hash', 'aktif', 'dibuat'],
   UD: ['id', 'nama', 'kode', 'baris1', 'baris2', 'desainNota', 'templateId', 'logoId',
-       'jamMulai', 'jamSelesai',
+       'jamMulai', 'jamSelesai', 'notaMode', 'notaPrefix', 'notaDigit', 'notaBerikut',
        'prefixInv', 'noInvBerikut', 'digitInv', 'tenggatHari', 'urut', 'aktif'],
   Kategori: ['id', 'nama'],
   Satuan: ['id', 'nama'],
@@ -79,7 +79,13 @@ var UD_DEFAULT = {
   tenggatHari: '2', aktif: 'TRUE'
 };
 
-// Nomor nota: SATU urutan bersama untuk semua UD yang punya nota (NT-1, NT-2, ...)
+// Mode nomor nota per UD:
+//  BERSAMA  : ikut satu urutan bersama (NT-194, NT-195, ... dipakai bergantian antar UD)
+//  OTOMATIS : urutan sendiri per UD (awalan + nomor, naik +1 per nota)
+//  MANUAL   : diisi sendiri saat input penjualan
+var MODE_NOTA = { BERSAMA: 'BERSAMA', OTOMATIS: 'OTOMATIS', MANUAL: 'MANUAL' };
+
+// Urutan bersama (dipakai UD dengan mode BERSAMA)
 var NOTA_AWAL = { prefix: 'NT-', berikutnya: '1' };
 
 // Folder nota lama di Drive (dibaca saat migrasi untuk mencocokkan nomor nota)
@@ -543,6 +549,7 @@ function rute_() {
 
     simpanUD:        [aksiSimpanUD_, true, true],
     simpanNota:      [aksiSimpanNota_, true, true],
+    acakInv:         [aksiAcakInv_, true, true],
     simpanBarang:    [aksiSimpanBarang_, true, true],
     simpanKategori:  [aksiSimpanKategori_, true, true],
     hapusKategori:   [aksiHapusKategori_, true, true],
@@ -640,6 +647,8 @@ function udPublik_(r) {
     id: r.id, nama: r.nama, kode: r.kode, baris1: r.baris1, baris2: r.baris2,
     desainNota: r.desainNota, templateId: r.templateId, logoId: r.logoId,
     jamMulai: r.jamMulai, jamSelesai: r.jamSelesai,
+    notaMode: MODE_NOTA[r.notaMode] ? r.notaMode : MODE_NOTA.BERSAMA, notaPrefix: r.notaPrefix,
+    notaDigit: num_(r.notaDigit), notaBerikut: Math.max(1, Math.floor(num_(r.notaBerikut || 1))),
     prefixInv: r.prefixInv, noInvBerikut: num_(r.noInvBerikut), digitInv: num_(r.digitInv),
     tenggatHari: num_(r.tenggatHari), urut: num_(r.urut), aktif: benar_(r.aktif)
   };
@@ -700,6 +709,8 @@ function aksiSimpanUD_(data) {
   if (!jamOk.test(data.jamMulai || '') || !jamOk.test(data.jamSelesai || '')) throw new Error('Format jam harus JJ:MM, contoh 09:00.');
   if (data.jamMulai >= data.jamSelesai) throw new Error('Jam mulai harus lebih awal dari jam selesai.');
   if (num_(data.noInvBerikut) < 1) throw new Error('No. INV berikutnya minimal 1.');
+  var mode = MODE_NOTA[data.notaMode] ? data.notaMode : MODE_NOTA.BERSAMA;
+  if (mode === MODE_NOTA.OTOMATIS && num_(data.notaBerikut) < 1) throw new Error('Nomor nota "dimulai dari" minimal 1.');
   // Nomor INV tidak boleh bertabrakan dengan urutan UD lain (jarak minimal 10.000)
   rows.forEach(function (x) {
     if (x.id === data.id || String(x.prefixInv || '') !== String(data.prefixInv || '')) return;
@@ -720,6 +731,10 @@ function aksiSimpanUD_(data) {
   o.logoId = ekstrakIdDrive_(data.logoId);
   o.jamMulai = data.jamMulai;
   o.jamSelesai = data.jamSelesai;
+  o.notaMode = mode;
+  o.notaPrefix = String(data.notaPrefix || '');
+  o.notaDigit = String(Math.max(0, Math.min(10, Math.floor(num_(data.notaDigit)))));
+  o.notaBerikut = String(Math.max(1, Math.floor(num_(data.notaBerikut || 1))));
   o.prefixInv = String(data.prefixInv || '');
   o.noInvBerikut = String(Math.floor(num_(data.noInvBerikut)));
   o.digitInv = String(Math.max(0, Math.min(10, Math.floor(num_(data.digitInv)))));
@@ -802,6 +817,18 @@ function aksiSimpanPelanggan_(data) {
   return pelangganPublik_(o);
 }
 
+/** Beri setiap UD nomor INV awal acak 6 digit dari blok berbeda (tidak akan pernah sama antar UD). */
+function aksiAcakInv_() {
+  var rows = bacaTabel_('UD');
+  var acak = nomorInvAcak_(rows.length);
+  rows.forEach(function (u, i) {
+    u.noInvBerikut = String(acak[i]);
+    if (!u.digitInv || num_(u.digitInv) < 6) u.digitInv = '6';
+    ubahBaris_('UD', u._row, u);
+  });
+  return bacaTabel_('UD').map(udPublik_);
+}
+
 // ======================================================================
 // Transaksi.gs
 // ======================================================================
@@ -875,6 +902,15 @@ function aksiSimpanTransaksi_(data, user) {
   return { transaksi: [tulisTrxBaru_(t2, items)] };
 }
 
+/** Nomor nota untuk transaksi baru sesuai mode UD. nota = urutan bersama (diubah di tempat). */
+function nomorNotaBaru_(ud, nota, notaManual) {
+  if (!ud.desainNota) return '';
+  var mode = MODE_NOTA[ud.notaMode] ? ud.notaMode : MODE_NOTA.BERSAMA;
+  if (mode === MODE_NOTA.MANUAL) return String((notaManual || {})[ud.id] || '').trim();
+  if (mode === MODE_NOTA.OTOMATIS) return String(ud.notaPrefix || '') + pad_(Math.max(1, Math.floor(num_(ud.notaBerikut || 1))), num_(ud.notaDigit));
+  return nota.prefix + (nota.berikutnya++);
+}
+
 /** Buat transaksi penjualan baru, dipecah per UD. Dipakai juga oleh Realisasi. */
 function buatKeluar_(data, tanggal, items, user) {
   var barangMap = petaBarang_();
@@ -899,11 +935,12 @@ function buatKeluar_(data, tanggal, items, user) {
       pelangganId: String(data.pelangganId || ''), tanggal: tanggal,
       jam: jamAcak_(ud.jamMulai, ud.jamSelesai),
       tenggat: data.tenggat ? cekTanggal_(data.tenggat, 'Tenggat') : tambahHari_(tanggal, ud.tenggatHari),
-      noNota: ud.desainNota ? nota.prefix + (nota.berikutnya++) : '',
+      noNota: nomorNotaBaru_(ud, nota, data.notaManual),
       noInv: ud.prefixInv + pad_(Math.floor(num_(ud.noInvBerikut)), num_(ud.digitInv)),
       catatan: String(data.catatan || ''), oleh: user.nama, dibuat: sekarangIso_(), diubah: ''
     };
     ud.noInvBerikut = String(Math.floor(num_(ud.noInvBerikut)) + 1);
+    if (ud.desainNota && ud.notaMode === MODE_NOTA.OTOMATIS) ud.notaBerikut = String(Math.max(1, Math.floor(num_(ud.notaBerikut || 1))) + 1);
     ubahBaris_('UD', ud._row, ud);
     dibuat.push(tulisTrxBaru_(t, grupUd[udId]));
   });
@@ -2057,6 +2094,15 @@ function setup() {
     }));
   }
   if (!bacaTabel_('Pelanggan').length) tambahBaris_('Pelanggan', PELANGGAN_AWAL);
+  // Nomor INV semua UD sama (misal masih 000001)? beri nomor acak berbeda per UD
+  var udAda = bacaTabel_('UD');
+  var invUnik = {};
+  udAda.forEach(function (u) { invUnik[u.prefixInv + '|' + u.noInvBerikut] = true; });
+  if (udAda.length > 1 && Object.keys(invUnik).length === 1) {
+    aksiAcakInv_();
+    console.log('Nomor INV semua UD sama → diberi nomor acak berbeda per UD.');
+  }
+
   var peng = ambilPengaturan_();
   if (peng.notaBerikut === undefined) {
     setPengaturan_('notaPrefix', NOTA_AWAL.prefix);

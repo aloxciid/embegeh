@@ -24,19 +24,31 @@
   };
 
   // ---------- UD ----------
+  function ketNota(u) {
+    var mode = u.notaMode || 'BERSAMA';
+    if (mode === 'OTOMATIS') return 'nota berikutnya ' + (u.notaPrefix || '') + String(u.notaBerikut || 1).padStart(u.notaDigit || 0, '0');
+    if (mode === 'MANUAL') return 'nota diisi sendiri';
+    return 'urutan bersama';
+  }
+
   function tabUd(w) {
     var nota = App.state.nota || { prefix: 'NT-', berikutnya: 1 };
     var namaNota = App.state.ud.filter(App.punyaNota).map(function (u) { return u.nama.replace(/^UD\.\s*/, ''); }).join(', ');
-    w.innerHTML = '<div class="card"><h3>Nomor nota</h3>' +
-      '<p class="hint" style="margin-top:0">Satu urutan bersama untuk semua UD yang punya nota (' + esc(namaNota) + '), seperti selama ini: NT-194 JANNATUN NAIM, NT-195 NABILA, NT-196 NAJIYAH, dst.</p>' +
+    var pakaiBersama = App.state.ud.filter(function (u) { return App.punyaNota(u) && (u.notaMode || 'BERSAMA') === 'BERSAMA'; })
+      .map(function (u) { return u.nama.replace(/^UD\.\s*/, ''); }).join(', ');
+    w.innerHTML = '<div class="card"><h3>Urutan nota bersama</h3>' +
+      '<p class="hint" style="margin-top:0">Dipakai bergantian oleh UD yang memilih <b>Urutan bersama</b> (sekarang: ' + esc(pakaiBersama || 'tidak ada') +
+      '), misalnya NT-194 JANNATUN NAIM, NT-195 NABILA, NT-196 NAJIYAH. Nomor nota per UD diatur dengan mengetuk UD di bawah.</p>' +
       '<div class="row wrap"><div class="field" style="flex:0 0 120px"><label class="f">Awalan</label><input class="in" data-nota="prefix" value="' + esc(nota.prefix) + '"></div>' +
       '<div class="field" style="flex:0 0 160px"><label class="f">Nomor berikutnya</label><input class="in" inputmode="numeric" data-nota="berikutnya" value="' + esc(nota.berikutnya) + '"></div>' +
       '<button class="btn pri" data-simpan-nota style="margin-top:8px">Simpan</button></div>' +
       '<div class="hint">Nota berikutnya: <b data-contoh>' + esc(nota.prefix + nota.berikutnya) + '</b></div></div>' +
+      '<div class="row wrap mb"><div class="hint grow" style="margin:0">Nomor INV setiap UD dibuat acak & berbeda, lalu naik +1 per invoice.</div>' +
+      '<button class="btn sm" data-acak-inv>🎲 Acak nomor INV semua UD</button></div>' +
       '<div class="card" style="padding:0">' + App.state.ud.map(function (u) {
       return '<div class="list-item" data-id="' + esc(u.id) + '"><div class="grow"><div class="judul">' + esc(u.nama) +
         (u.aktif ? '' : ' <span class="badge">nonaktif</span>') + '</div><div class="meta">' +
-        (App.punyaNota(u) ? 'Nota ' + esc(App.DESAIN_NOTA[u.desainNota].label) + ' · jam ' + esc(u.jamMulai + '–' + u.jamSelesai) : 'Tanpa nota') +
+        (App.punyaNota(u) ? 'Nota ' + esc(App.DESAIN_NOTA[u.desainNota].label) + ' · ' + esc(ketNota(u)) + ' · jam ' + esc(u.jamMulai + '–' + u.jamSelesai) : 'Tanpa nota') +
         ' · INV berikutnya ' + esc(u.prefixInv + String(u.noInvBerikut).padStart(u.digitInv, '0')) + '</div></div><span class="muted">›</span></div>';
     }).join('') + '</div>';
     w.oninput = function (e) {
@@ -44,6 +56,17 @@
       w.querySelector('[data-contoh]').textContent = w.querySelector('[data-nota="prefix"]').value + w.querySelector('[data-nota="berikutnya"]').value;
     };
     w.onclick = function (e) {
+      if (e.target.closest('[data-acak-inv]')) {
+        App.konfirmasi('Acak nomor INV?', 'Setiap UD mendapat nomor INV awal acak 6 digit yang berbeda (misal 318274, 604911). Nomor INV invoice yang sudah dibuat tidak berubah.', 'Acak').then(function (ya) {
+          if (!ya) return;
+          App.proses('Menyimpan…', function () { return App.api('acakInv', {}, { reqId: App.reqId() }); }).then(function (ud) {
+            App.terapkanMaster({ ud: ud });
+            App.toast('Nomor INV diacak ✓', 'ok');
+            tabUd(w);
+          }).catch(function () {});
+        });
+        return;
+      }
       if (e.target.closest('[data-simpan-nota]')) {
         var data = { prefix: w.querySelector('[data-nota="prefix"]').value, berikutnya: w.querySelector('[data-nota="berikutnya"]').value };
         App.proses('Menyimpan…', function () { return App.api('simpanNota', data, { reqId: App.reqId() }); }).then(function (hasil) {
@@ -77,6 +100,18 @@
       '<div data-nota-set>' +
         '<div class="field"><label class="f" data-lbl1>Baris 1</label><input class="in" data-k="baris1" value="' + esc(u.baris1) + '"></div>' +
         '<div class="field"><label class="f" data-lbl2>Baris 2</label><input class="in" data-k="baris2" value="' + esc(u.baris2) + '"></div>' +
+        '<div class="card" style="box-shadow:none;border:1px solid var(--line);margin:4px 0 12px">' +
+          '<div class="field"><label class="f">Nomor nota</label><select class="in" data-k="notaMode">' +
+            [['BERSAMA', 'Ikut urutan bersama (NT-…)'], ['OTOMATIS', 'Otomatis per UD (dimulai dari)'], ['MANUAL', 'Isi sendiri saat penjualan']].map(function (o) {
+              return '<option value="' + o[0] + '"' + ((u.notaMode || 'BERSAMA') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+            }).join('') + '</select></div>' +
+          '<div class="grid c3" data-nota-oto>' +
+            '<div class="field"><label class="f">Awalan (nama)</label><input class="in" data-k="notaPrefix" value="' + esc(u.notaPrefix || '') + '" placeholder="NT-, NO, NoStruk"></div>' +
+            '<div class="field"><label class="f">Dimulai dari</label><input class="in" inputmode="numeric" data-k="notaBerikut" value="' + esc(u.notaBerikut || 1) + '"></div>' +
+            '<div class="field"><label class="f">Jumlah digit</label><input class="in" inputmode="numeric" data-k="notaDigit" value="' + esc(u.notaDigit || 0) + '"><div class="hint">3 → 001 · 0 → 1</div></div>' +
+          '</div>' +
+          '<div class="hint" data-nota-contoh></div>' +
+        '</div>' +
         '<div class="field"><label class="f">Logo nota (ID atau link file gambar di Drive)</label><input class="in" data-k="logoId" value="' + esc(u.logoId || '') + '" placeholder="kosong = tanpa logo"></div>' +
         '<div class="grid c2">' +
           '<div class="field"><label class="f">Jam nota acak dari</label><input class="in" type="time" data-k="jamMulai" value="' + esc(u.jamMulai) + '"></div>' +
@@ -103,6 +138,20 @@
     }
     m.body.querySelector('[data-k="desainNota"]').onchange = sesuaikan;
     sesuaikan();
+
+    function contohNota() {
+      var mode = m.body.querySelector('[data-k="notaMode"]').value;
+      m.body.querySelector('[data-nota-oto]').classList.toggle('hidden', mode !== 'OTOMATIS');
+      var v = function (k) { return m.body.querySelector('[data-k="' + k + '"]').value; };
+      var nota = App.state.nota || { prefix: 'NT-', berikutnya: 1 };
+      m.body.querySelector('[data-nota-contoh]').innerHTML =
+        mode === 'OTOMATIS' ? 'Nota berikutnya: <b>' + esc(v('notaPrefix') + String(Math.max(1, parseInt(v('notaBerikut'), 10) || 1)).padStart(parseInt(v('notaDigit'), 10) || 0, '0')) + '</b>, lalu naik +1 setiap nota UD ini.'
+        : mode === 'MANUAL' ? 'Saat input penjualan akan muncul kolom <b>No. nota</b> untuk UD ini.'
+        : 'Ikut urutan bersama. Nota berikutnya: <b>' + esc(nota.prefix + nota.berikutnya) + '</b> (bergantian dengan UD lain).';
+    }
+    m.body.addEventListener('input', function (e) { if (/^nota/.test(e.target.getAttribute('data-k') || '')) contohNota(); });
+    m.body.addEventListener('change', function (e) { if (e.target.getAttribute('data-k') === 'notaMode') contohNota(); });
+    contohNota();
 
     m.foot.querySelector('[data-simpan]').onclick = function () {
       var data = { id: u.id };

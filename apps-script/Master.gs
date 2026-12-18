@@ -7,6 +7,8 @@ function udPublik_(r) {
     id: r.id, nama: r.nama, kode: r.kode, baris1: r.baris1, baris2: r.baris2,
     desainNota: r.desainNota, templateId: r.templateId, logoId: r.logoId,
     jamMulai: r.jamMulai, jamSelesai: r.jamSelesai,
+    notaMode: MODE_NOTA[r.notaMode] ? r.notaMode : MODE_NOTA.BERSAMA, notaPrefix: r.notaPrefix,
+    notaDigit: num_(r.notaDigit), notaBerikut: Math.max(1, Math.floor(num_(r.notaBerikut || 1))),
     prefixInv: r.prefixInv, noInvBerikut: num_(r.noInvBerikut), digitInv: num_(r.digitInv),
     tenggatHari: num_(r.tenggatHari), urut: num_(r.urut), aktif: benar_(r.aktif)
   };
@@ -67,6 +69,8 @@ function aksiSimpanUD_(data) {
   if (!jamOk.test(data.jamMulai || '') || !jamOk.test(data.jamSelesai || '')) throw new Error('Format jam harus JJ:MM, contoh 09:00.');
   if (data.jamMulai >= data.jamSelesai) throw new Error('Jam mulai harus lebih awal dari jam selesai.');
   if (num_(data.noInvBerikut) < 1) throw new Error('No. INV berikutnya minimal 1.');
+  var mode = MODE_NOTA[data.notaMode] ? data.notaMode : MODE_NOTA.BERSAMA;
+  if (mode === MODE_NOTA.OTOMATIS && num_(data.notaBerikut) < 1) throw new Error('Nomor nota "dimulai dari" minimal 1.');
   // Nomor INV tidak boleh bertabrakan dengan urutan UD lain (jarak minimal 10.000)
   rows.forEach(function (x) {
     if (x.id === data.id || String(x.prefixInv || '') !== String(data.prefixInv || '')) return;
@@ -87,6 +91,10 @@ function aksiSimpanUD_(data) {
   o.logoId = ekstrakIdDrive_(data.logoId);
   o.jamMulai = data.jamMulai;
   o.jamSelesai = data.jamSelesai;
+  o.notaMode = mode;
+  o.notaPrefix = String(data.notaPrefix || '');
+  o.notaDigit = String(Math.max(0, Math.min(10, Math.floor(num_(data.notaDigit)))));
+  o.notaBerikut = String(Math.max(1, Math.floor(num_(data.notaBerikut || 1))));
   o.prefixInv = String(data.prefixInv || '');
   o.noInvBerikut = String(Math.floor(num_(data.noInvBerikut)));
   o.digitInv = String(Math.max(0, Math.min(10, Math.floor(num_(data.digitInv)))));
@@ -167,4 +175,16 @@ function aksiSimpanPelanggan_(data) {
   o.aktif = data.aktif === false ? 'FALSE' : 'TRUE';
   if (r) ubahBaris_('Pelanggan', r._row, o); else tambahBaris_('Pelanggan', [o]);
   return pelangganPublik_(o);
+}
+
+/** Beri setiap UD nomor INV awal acak 6 digit dari blok berbeda (tidak akan pernah sama antar UD). */
+function aksiAcakInv_() {
+  var rows = bacaTabel_('UD');
+  var acak = nomorInvAcak_(rows.length);
+  rows.forEach(function (u, i) {
+    u.noInvBerikut = String(acak[i]);
+    if (!u.digitInv || num_(u.digitInv) < 6) u.digitInv = '6';
+    ubahBaris_('UD', u._row, u);
+  });
+  return bacaTabel_('UD').map(udPublik_);
 }

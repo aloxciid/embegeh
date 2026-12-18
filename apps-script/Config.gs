@@ -5,7 +5,7 @@
 
 var APP = {
   NAMA: 'EMBEGEH',
-  VERSI: '2026-12-19.3',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
+  VERSI: '2026-12-19.4',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
   FOLDER: 'EMBEGEH',          // folder utama di Google Drive
   DB_NAMA: 'DB_Utama',
   MAKS_SESI: 100,             // jumlah perangkat login yang diingat (sesi tidak kedaluwarsa)
@@ -19,7 +19,7 @@ var APP = {
 var SKEMA = {
   Users: ['id', 'username', 'nama', 'salt', 'hash', 'aktif', 'dibuat'],
   UD: ['id', 'nama', 'kode', 'baris1', 'baris2', 'desainNota', 'templateId', 'logoId',
-       'jamMulai', 'jamSelesai',
+       'jamMulai', 'jamSelesai', 'notaMode', 'notaPrefix', 'notaDigit', 'notaBerikut',
        'prefixInv', 'noInvBerikut', 'digitInv', 'tenggatHari', 'urut', 'aktif'],
   Kategori: ['id', 'nama'],
   Satuan: ['id', 'nama'],
@@ -71,7 +71,13 @@ var UD_DEFAULT = {
   tenggatHari: '2', aktif: 'TRUE'
 };
 
-// Nomor nota: SATU urutan bersama untuk semua UD yang punya nota (NT-1, NT-2, ...)
+// Mode nomor nota per UD:
+//  BERSAMA  : ikut satu urutan bersama (NT-194, NT-195, ... dipakai bergantian antar UD)
+//  OTOMATIS : urutan sendiri per UD (awalan + nomor, naik +1 per nota)
+//  MANUAL   : diisi sendiri saat input penjualan
+var MODE_NOTA = { BERSAMA: 'BERSAMA', OTOMATIS: 'OTOMATIS', MANUAL: 'MANUAL' };
+
+// Urutan bersama (dipakai UD dengan mode BERSAMA)
 var NOTA_AWAL = { prefix: 'NT-', berikutnya: '1' };
 
 // Folder nota lama di Drive (dibaca saat migrasi untuk mencocokkan nomor nota)

@@ -59,6 +59,13 @@ const URL = 'http://localhost:' + PORT + '/';
   await page.waitForSelector('#app:not(.hidden) .stat');
   await page.screenshot({ path: path.join(OUT, '01-beranda-pc.png') });
 
+  // Mode nota: NAJIYAH otomatis per UD, JANNATUN NAIM isi sendiri
+  const udx = (id) => ctx.udPublik_(ctx.bacaTabel_('UD').find((u) => u.id === id));
+  api('simpanUD', Object.assign(udx('UD1'), { notaMode: 'OTOMATIS', notaPrefix: 'NoStruk', notaDigit: 0, notaBerikut: 15 }), tok);
+  api('simpanUD', Object.assign(udx('UD3'), { notaMode: 'MANUAL' }), tok);
+  await page.click('#btn-refresh');
+  await page.waitForSelector('.toast:text("Data diperbarui")');
+
   // Penjualan campuran 3 UD
   await page.goto(URL + '#/keluar');
   await page.waitForSelector('[data-cari]');
@@ -75,6 +82,10 @@ const URL = 'http://localhost:' + PORT + '/';
   await tambah('minyak fortune', 12);
   await tambah('beras', 132);
   await tambah('bawang merah', '1,5');
+  await page.click('[data-aksi="simpan"]');
+  await page.waitForSelector('.toast:text("Isi No. nota")');
+  hasil.push('validasi nota manual: ' + await page.locator('.toast.err').last().textContent());
+  await page.fill('[data-nota-manual="UD3"]', '015');
   await page.screenshot({ path: path.join(OUT, '02-penjualan-pc.png'), fullPage: true });
   const totalTeks = await page.textContent('[data-total] .tot');
   hasil.push('total form: ' + totalTeks);

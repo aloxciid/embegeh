@@ -59,6 +59,15 @@ function setup() {
     }));
   }
   if (!bacaTabel_('Pelanggan').length) tambahBaris_('Pelanggan', PELANGGAN_AWAL);
+  // Nomor INV semua UD sama (misal masih 000001)? beri nomor acak berbeda per UD
+  var udAda = bacaTabel_('UD');
+  var invUnik = {};
+  udAda.forEach(function (u) { invUnik[u.prefixInv + '|' + u.noInvBerikut] = true; });
+  if (udAda.length > 1 && Object.keys(invUnik).length === 1) {
+    aksiAcakInv_();
+    console.log('Nomor INV semua UD sama → diberi nomor acak berbeda per UD.');
+  }
+
   var peng = ambilPengaturan_();
   if (peng.notaBerikut === undefined) {
     setPengaturan_('notaPrefix', NOTA_AWAL.prefix);

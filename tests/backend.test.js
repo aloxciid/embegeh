@@ -126,6 +126,29 @@ cek('penjualan campur 2 UD dipecah per UD dengan nomor & jam', () => {
   assert.strictEqual(ctx.bacaTabel_('Barang').find((b) => b.id === brgA.id).stok, '3.5');
 });
 
+cek('mode nomor nota per UD: bersama, otomatis (mulai dari), isi sendiri', () => {
+  const udP = (id) => ctx.udPublik_(ctx.bacaTabel_('UD').find((u) => u.id === id));
+  ok(api('simpanUD', Object.assign(udP('UD1'), { notaMode: 'OTOMATIS', notaPrefix: 'NoStruk', notaDigit: 0, notaBerikut: 15 }), token));
+  ok(api('simpanUD', Object.assign(udP('UD3'), { notaMode: 'MANUAL' }), token));
+  const bersamaSebelum = ctx.ambilPengaturan_().notaBerikut;
+  const items = [
+    { nama: 'A', qty: 1, harga: 1, udId: 'UD1' }, { nama: 'B', qty: 1, harga: 1, udId: 'UD2' }, { nama: 'C', qty: 1, harga: 1, udId: 'UD3' }];
+  const r = ok(api('simpanTransaksi', { jenis: 'KELUAR', tanggal: '2026-12-17', pelangganId: 'P1', items, notaManual: { UD3: '015' } }, token)).transaksi;
+  const no = (id) => r.find((t) => t.udId === id).noNota;
+  assert.strictEqual(no('UD1'), 'NoStruk15', 'otomatis per UD');
+  assert.strictEqual(no('UD2'), 'NT-' + bersamaSebelum, 'ikut urutan bersama');
+  assert.strictEqual(no('UD3'), '015', 'diisi sendiri');
+  assert.strictEqual(udP('UD1').notaBerikut, 16);
+  ok(api('simpanUD', Object.assign(udP('UD1'), { notaMode: 'OTOMATIS', notaPrefix: 'NS-', notaDigit: 3, notaBerikut: 7 }), token));
+  const r2 = ok(api('simpanTransaksi', { jenis: 'KELUAR', tanggal: '2026-12-17', pelangganId: 'P1', items: [items[0]] }, token)).transaksi;
+  assert.strictEqual(r2[0].noNota, 'NS-007', 'awalan + 3 digit');
+  // kembalikan ke urutan bersama & hapus transaksi uji
+  ok(api('simpanUD', Object.assign(udP('UD1'), { notaMode: 'BERSAMA' }), token));
+  ok(api('simpanUD', Object.assign(udP('UD3'), { notaMode: 'BERSAMA' }), token));
+  r.concat(r2).forEach((t) => ok(api('hapusTransaksi', { id: t.id, bulan: '2026-12' }, token)));
+  ctx.setPengaturan_('notaBerikut', bersamaSebelum);
+});
+
 cek('kirim ulang reqId yang sama tidak membuat transaksi dobel', () => {
   const r = ok(api('simpanTransaksi', { jenis: 'KELUAR', tanggal: '2026-12-18', pelangganId: 'P1', items: [{ barangId: brgA.id, nama: 'x', qty: 1, harga: 1, udId: 'UD2' }] }, token, 'req-1'));
   assert.deepStrictEqual(r.transaksi.map((t) => t.id).sort(), hasilKeluar.map((t) => t.id).sort());
@@ -380,6 +403,19 @@ cek('setup memperbarui struktur sheet versi lama tanpa kehilangan data', () => {
   assert.strictEqual(ud.logoId, '');
   assert.strictEqual(JSON.stringify(sh.data[0].slice(0, m3.ctx.SKEMA.UD.length)), JSON.stringify(m3.ctx.SKEMA.UD));
   assert.strictEqual(ok(m3.api('bootstrap', {}, tok)).skemaBeda.length, 0);
+});
+
+cek('setup memberi nomor INV acak berbeda bila semua UD masih sama (000001)', () => {
+  const rows = m3.ctx.bacaTabel_('UD');
+  m3.ctx.tambahBaris_('UD', [Object.assign({}, rows[0], { id: 'UD9', nama: 'UD. LAIN' })]);
+  m3.ctx.bacaTabel_('UD').forEach((u) => { u.noInvBerikut = '1'; u.digitInv = '6'; m3.ctx.ubahBaris_('UD', u._row, u); });
+  m3.ctx.setup();
+  const inv = m3.ctx.bacaTabel_('UD').map((u) => Number(u.noInvBerikut));
+  assert.ok(inv.every((n) => n >= 100000), 'tidak lagi 000001: ' + inv);
+  assert.strictEqual(new Set(inv.map((n) => Math.floor(n / 100000))).size, inv.length, 'blok berbeda per UD');
+  const tok = ok(m3.api('login', { username: 'admin', password: 'admin123' })).token;
+  const lagi = ok(m3.api('acakInv', {}, tok)).map((u) => u.noInvBerikut);
+  assert.strictEqual(new Set(lagi).size, lagi.length);
 });
 
 cek('menghapus semua baris data tetap bisa walau sheet tanpa baris cadangan', () => {

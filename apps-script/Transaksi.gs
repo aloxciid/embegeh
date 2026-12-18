@@ -68,6 +68,15 @@ function aksiSimpanTransaksi_(data, user) {
   return { transaksi: [tulisTrxBaru_(t2, items)] };
 }
 
+/** Nomor nota untuk transaksi baru sesuai mode UD. nota = urutan bersama (diubah di tempat). */
+function nomorNotaBaru_(ud, nota, notaManual) {
+  if (!ud.desainNota) return '';
+  var mode = MODE_NOTA[ud.notaMode] ? ud.notaMode : MODE_NOTA.BERSAMA;
+  if (mode === MODE_NOTA.MANUAL) return String((notaManual || {})[ud.id] || '').trim();
+  if (mode === MODE_NOTA.OTOMATIS) return String(ud.notaPrefix || '') + pad_(Math.max(1, Math.floor(num_(ud.notaBerikut || 1))), num_(ud.notaDigit));
+  return nota.prefix + (nota.berikutnya++);
+}
+
 /** Buat transaksi penjualan baru, dipecah per UD. Dipakai juga oleh Realisasi. */
 function buatKeluar_(data, tanggal, items, user) {
   var barangMap = petaBarang_();
@@ -92,11 +101,12 @@ function buatKeluar_(data, tanggal, items, user) {
       pelangganId: String(data.pelangganId || ''), tanggal: tanggal,
       jam: jamAcak_(ud.jamMulai, ud.jamSelesai),
       tenggat: data.tenggat ? cekTanggal_(data.tenggat, 'Tenggat') : tambahHari_(tanggal, ud.tenggatHari),
-      noNota: ud.desainNota ? nota.prefix + (nota.berikutnya++) : '',
+      noNota: nomorNotaBaru_(ud, nota, data.notaManual),
       noInv: ud.prefixInv + pad_(Math.floor(num_(ud.noInvBerikut)), num_(ud.digitInv)),
       catatan: String(data.catatan || ''), oleh: user.nama, dibuat: sekarangIso_(), diubah: ''
     };
     ud.noInvBerikut = String(Math.floor(num_(ud.noInvBerikut)) + 1);
+    if (ud.desainNota && ud.notaMode === MODE_NOTA.OTOMATIS) ud.notaBerikut = String(Math.max(1, Math.floor(num_(ud.notaBerikut || 1))) + 1);
     ubahBaris_('UD', ud._row, ud);
     dibuat.push(tulisTrxBaru_(t, grupUd[udId]));
   });

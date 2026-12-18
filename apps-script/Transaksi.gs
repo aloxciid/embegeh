@@ -55,7 +55,10 @@ function aksiSimpanTransaksi_(data, user) {
   var tanggal = cekTanggal_(data.tanggal);
   var items = normalItems_(data.items, jenis);
 
-  if (data.id) return { transaksi: [ubahTransaksi_(data, jenis, tanggal, items, user)] };
+  if (data.id) {
+    var u = ubahTransaksi_(data, jenis, tanggal, items, user);
+    return { transaksi: u.utama ? [u.utama] : [], pindahan: u.pindahan, dihapus: !u.utama };
+  }
 
   if (jenis === JENIS.KELUAR) return { transaksi: buatKeluar_(data, tanggal, items, user) };
 
@@ -150,6 +153,15 @@ function hitungTotal_(t, items) {
   t.total = bulat_(tot);
 }
 
+/**
+ * Edit transaksi. Untuk penjualan, barang boleh dipindah ke UD lain (pilih UD per barang):
+ *  - barang dikeluarkan dari transaksi ini,
+ *  - dimasukkan ke transaksi UD tujuan pada tanggal yang sama (yang dibuat bersamaan / grup sama,
+ *    kalau tidak ada: transaksi terakhir UD itu untuk pelanggan yang sama), barang yang sama digabung,
+ *  - kalau UD tujuan belum punya transaksi di tanggal itu → dibuat transaksi baru (nomor INV & nota baru),
+ *  - kalau transaksi ini jadi kosong → dihapus.
+ * Stok total tidak berubah karena barang tetap terjual.
+ */
 function ubahTransaksi_(data, jenis, tanggal, items, user) {
   var bulanLama = String(data.bulanLama || tanggal.slice(0, 7));
   var lama = cariTrx_(data.id, bulanLama);
@@ -160,25 +172,97 @@ function ubahTransaksi_(data, jenis, tanggal, items, user) {
   if (jam && !/^\d{2}:\d{2}(:\d{2})?$/.test(jam)) throw new Error('Format jam harus JJ:MM:DD.');
   if (jam.length === 5) jam += ':00';
 
+  // Pisahkan barang yang tetap & yang dipindah ke UD lain
+  var asalUd = lama.trx.udId;
+  var tetap = items, pindah = {}, urutTujuan = [];
+  if (jenis === JENIS.KELUAR) {
+    var udAda = {};
+    bacaTabel_('UD').forEach(function (u) { udAda[u.id] = true; });
+    tetap = [];
+    items.forEach(function (it) {
+      var u = it.udId || asalUd;
+      if (u === asalUd) { tetap.push(it); return; }
+      if (!udAda[u]) throw new Error('UD tujuan untuk "' + it.nama + '" tidak ditemukan.');
+      if (!pindah[u]) { pindah[u] = []; urutTujuan.push(u); }
+      pindah[u].push(it);
+    });
+  }
+
   // 1. kembalikan stok & hapus data lama
   terapkanStok_(jenis, lama.detail, -1);
   hapusBaris_('Detail', lama.detail.map(function (d) { return d._row; }), lama.lok.ss);
   hapusBaris_('Transaksi', [lama.trx._row], lama.lok.ss);
 
-  // 2. tulis data baru dengan ID & nomor yang sama (atau yang diubah admin)
-  var t = {
-    id: lama.trx.id, jenis: jenis, grup: lama.trx.grup,
-    udId: jenis === JENIS.KELUAR ? lama.trx.udId : String(data.udId || lama.trx.udId || ''),
-    pelangganId: jenis === JENIS.KELUAR ? String(data.pelangganId || '') : '',
-    tanggal: tanggal, jam: jam,
-    tenggat: jenis === JENIS.KELUAR ? (data.tenggat ? cekTanggal_(data.tenggat, 'Tenggat') : lama.trx.tenggat) : '',
-    noNota: data.noNota !== undefined ? String(data.noNota) : lama.trx.noNota,
-    noInv: data.noInv !== undefined ? String(data.noInv) : lama.trx.noInv,
-    catatan: String(data.catatan || ''), oleh: lama.trx.oleh,
-    dibuat: lama.trx.dibuat, diubah: sekarangIso_() + ' oleh ' + user.nama
-  };
-  var hasil = tulisTrxBaru_(t, items);
-  if (lama.lok.arsip && bulanLama !== tanggal.slice(0, 7)) hitungRekap_(bulanLama);
+  // 2. tulis data baru dengan ID & nomor yang sama (atau yang diubah admin), kalau masih ada barangnya
+  var pelangganId = jenis === JENIS.KELUAR ? String(data.pelangganId || '') : '';
+  var tenggat = jenis === JENIS.KELUAR ? (data.tenggat ? cekTanggal_(data.tenggat, 'Tenggat') : lama.trx.tenggat) : '';
+  var utama = null;
+  if (tetap.length) {
+    var t = {
+      id: lama.trx.id, jenis: jenis, grup: lama.trx.grup,
+      udId: jenis === JENIS.KELUAR ? asalUd : String(data.udId || lama.trx.udId || ''),
+      pelangganId: pelangganId, tanggal: tanggal, jam: jam, tenggat: tenggat,
+      noNota: data.noNota !== undefined ? String(data.noNota) : lama.trx.noNota,
+      noInv: data.noInv !== undefined ? String(data.noInv) : lama.trx.noInv,
+      catatan: String(data.catatan || ''), oleh: lama.trx.oleh,
+      dibuat: lama.trx.dibuat, diubah: sekarangIso_() + ' oleh ' + user.nama
+    };
+    utama = tulisTrxBaru_(t, tetap);
+  }
+  if (lama.lok.arsip && (bulanLama !== tanggal.slice(0, 7) || !utama)) hitungRekap_(bulanLama);
+
+  // 3. pindahkan barang ke transaksi UD tujuan
+  var pindahan = urutTujuan.map(function (u) {
+    var tujuan = cariTujuanPindah_(u, tanggal, lama.trx.grup, pelangganId, lama.trx.id);
+    if (tujuan) {
+      var gabung = gabungItem_(tujuan.detail.map(function (d) {
+        return { barangId: d.barangId, nama: d.nama, qty: num_(d.qty), satuan: d.satuan, harga: num_(d.harga), subtotal: num_(d.subtotal), urut: num_(d.urut) };
+      }).sort(function (a, b) { return a.urut - b.urut; }), pindah[u]);
+      terapkanStok_(JENIS.KELUAR, tujuan.detail, -1);
+      hapusBaris_('Detail', tujuan.detail.map(function (d) { return d._row; }), tujuan.lok.ss);
+      hapusBaris_('Transaksi', [tujuan.trx._row], tujuan.lok.ss);
+      var t2 = {};
+      SKEMA.Transaksi.forEach(function (k) { t2[k] = tujuan.trx[k]; });
+      t2.diubah = sekarangIso_() + ' oleh ' + user.nama + ' (barang pindahan)';
+      return { udId: u, baru: false, transaksi: tulisTrxBaru_(t2, gabung) };
+    }
+    var baru = buatKeluar_({ pelangganId: pelangganId, tenggat: tenggat, grup: lama.trx.grup || lama.trx.id, catatan: String(data.catatan || '') },
+      tanggal, pindah[u].map(function (it) { var x = {}; Object.keys(it).forEach(function (k) { x[k] = it[k]; }); x.udId = u; return x; }), user);
+    return { udId: u, baru: true, transaksi: baru[0] };
+  });
+
+  return { utama: utama, pindahan: pindahan };
+}
+
+/** Transaksi UD tujuan untuk barang pindahan: grup sama dulu, lalu transaksi terakhir untuk pelanggan yang sama. */
+function cariTujuanPindah_(udId, tanggal, grup, pelangganId, kecualiId) {
+  var lok = lokasiBulan_(tanggal.slice(0, 7));
+  var calon = bacaTabel_('Transaksi', lok.ss).filter(function (t) {
+    return t.jenis === JENIS.KELUAR && t.udId === udId && t.tanggal === tanggal && t.id !== kecualiId;
+  });
+  var pilih = (grup ? calon.filter(function (t) { return t.grup === grup; }) : [])[0];
+  if (!pilih) {
+    pilih = calon.filter(function (t) { return t.pelangganId === pelangganId; })
+      .sort(function (a, b) { return String(b.dibuat).localeCompare(String(a.dibuat)); })[0];
+  }
+  if (!pilih) return null;
+  return cariTrx_(pilih.id, tanggal.slice(0, 7));
+}
+
+/** Gabungkan barang pindahan ke daftar barang tujuan (barang, satuan, harga sama → qty dijumlah). */
+function gabungItem_(lama, tambahan) {
+  var hasil = lama.map(function (x) { return { barangId: x.barangId, nama: x.nama, qty: x.qty, satuan: x.satuan, harga: x.harga, subtotal: x.subtotal }; });
+  tambahan.forEach(function (it) {
+    var sama = hasil.filter(function (x) {
+      return (x.barangId || x.nama.toLowerCase()) === (it.barangId || it.nama.toLowerCase()) && x.satuan === it.satuan && num_(x.harga) === num_(it.harga);
+    })[0];
+    if (sama) {
+      sama.qty = bulat_(sama.qty + it.qty);
+      sama.subtotal = bulat_(sama.qty * sama.harga);
+    } else {
+      hasil.push({ barangId: it.barangId, nama: it.nama, qty: it.qty, satuan: it.satuan, harga: it.harga, subtotal: bulat_(it.qty * it.harga) });
+    }
+  });
   return hasil;
 }
 

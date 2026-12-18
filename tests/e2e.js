@@ -136,6 +136,25 @@ const URL = 'http://localhost:' + PORT + '/';
   hasil.push('total setelah edit: ' + totalBaru.replace(/\s+/g, ' ').trim());
   await page.keyboard.press('Escape');
 
+  // Edit: pindah Minyak Goreng dari JANNATUN NAIM ke NAJIYAH
+  await page.goto(URL + '#/riwayat');
+  await page.waitForSelector('.list-item');
+  await page.locator('.list-item', { hasText: 'Minyak Goreng' }).first().click();
+  await page.click('.modal [data-a="edit"]');
+  await page.waitForSelector('.modal .form-trx [data-i="udId"]');
+  const baris = page.locator('.modal [data-idx]', { hasText: 'Minyak Goreng' });
+  await baris.locator('[data-i="udId"]').selectOption('UD1');
+  hasil.push('info pindah: ' + await page.locator('.modal [data-total] .hint').textContent());
+  await page.screenshot({ path: path.join(OUT, '24-edit-pindah-ud.png') });
+  await page.click('.modal [data-aksi="simpan"]');
+  await page.waitForSelector('.toast:text-matches("Barang dipindah")');
+  hasil.push('pindah UD: ' + await page.locator('.toast', { hasText: 'Barang dipindah' }).textContent());
+  await page.waitForSelector('.modal [data-a="edit"]');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  const najiyah = await page.locator('.list-item', { hasText: 'UD. NAJIYAH' }).first().textContent();
+  hasil.push('NAJIYAH sekarang: ' + najiyah.replace(/\s+/g, ' ').slice(0, 140));
+
   // Barang, laporan, pengaturan
   await page.goto(URL + '#/barang');
   await page.waitForSelector('table.t tr.klik');

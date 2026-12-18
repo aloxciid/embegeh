@@ -156,6 +156,52 @@ cek('mode nomor nota per UD: bersama, otomatis (mulai dari), isi sendiri', () =>
   ctx.setPengaturan_('notaBerikut', bersamaSebelum);
 });
 
+cek('edit: pindah barang ke UD lain (gabung ke transaksi yang ada / buat baru / hapus bila kosong)', () => {
+  const stok = (id) => Number(ctx.bacaTabel_('Barang').find((b) => b.id === id).stok);
+  const r = ok(api('simpanTransaksi', { jenis: 'KELUAR', tanggal: '2026-12-16', pelangganId: 'P1', items: [
+    { barangId: brgA.id, nama: 'Bawang Merah', qty: 12, satuan: 'KG', harga: 22500, udId: 'UD3' },
+    { nama: 'Tahu', qty: 15, satuan: 'PAPAN', harga: 82500, udId: 'UD3' },
+    { barangId: brgB.id, nama: 'Kacang Kedelai', qty: 40, satuan: 'KG', harga: 35000, udId: 'UD1' },
+    { barangId: brgA.id, nama: 'Bawang Merah', qty: 5, satuan: 'KG', harga: 22500, udId: 'UD1' }] }, token)).transaksi;
+  const naim = r.find((t) => t.udId === 'UD3'), naj = r.find((t) => t.udId === 'UD1');
+  const stokA = stok(brgA.id);
+  const banyakTrx = () => ok(api('daftarTransaksi', { bulan: '2026-12' }, token)).transaksi.filter((t) => t.tanggal === '2026-12-16');
+
+  // 1) pindah Bawang Merah dari JANNATUN NAIM ke NAJIYAH (sudah ada, grup sama) → digabung
+  const e1 = ok(api('simpanTransaksi', { id: naim.id, bulanLama: '2026-12', jenis: 'KELUAR', tanggal: '2026-12-16', pelangganId: 'P1',
+    noNota: naim.noNota, noInv: naim.noInv, items: [
+      { barangId: brgA.id, nama: 'Bawang Merah', qty: 12, satuan: 'KG', harga: 22500, udId: 'UD1' },
+      { nama: 'Tahu', qty: 15, satuan: 'PAPAN', harga: 82500, udId: 'UD3' }] }, token));
+  assert.strictEqual(e1.transaksi[0].total, 1237500, 'JANNATUN NAIM tinggal Tahu');
+  assert.strictEqual(e1.pindahan.length, 1);
+  assert.strictEqual(e1.pindahan[0].baru, false);
+  const najBaru = e1.pindahan[0].transaksi;
+  assert.strictEqual(najBaru.id, naj.id, 'masuk ke transaksi NAJIYAH yang sama');
+  assert.strictEqual(najBaru.noInv, naj.noInv, 'nomor INV NAJIYAH tetap');
+  const bm = najBaru.items.filter((i) => i.nama === 'Bawang Merah');
+  assert.strictEqual(bm.length, 1, 'digabung jadi satu baris');
+  assert.strictEqual(bm[0].qty, 17);
+  assert.strictEqual(najBaru.total, 1400000 + 17 * 22500);
+  assert.strictEqual(stok(brgA.id), stokA, 'stok tidak berubah');
+  assert.strictEqual(banyakTrx().length, 2);
+
+  // 2) pindah Tahu ke HIKAM (belum ada transaksi) → transaksi baru, JANNATUN NAIM kosong → dihapus
+  const noInvHikam = ctx.bacaTabel_('UD').find((u) => u.id === 'UD4').noInvBerikut;
+  const e2 = ok(api('simpanTransaksi', { id: naim.id, bulanLama: '2026-12', jenis: 'KELUAR', tanggal: '2026-12-16', pelangganId: 'P1',
+    items: [{ nama: 'Tahu', qty: 15, satuan: 'PAPAN', harga: 82500, udId: 'UD4' }] }, token));
+  assert.strictEqual(e2.dihapus, true, 'transaksi asal kosong dihapus');
+  assert.strictEqual(e2.transaksi.length, 0);
+  assert.strictEqual(e2.pindahan[0].baru, true);
+  assert.strictEqual(e2.pindahan[0].transaksi.udId, 'UD4');
+  assert.strictEqual(e2.pindahan[0].transaksi.noInv, ctx.pad_(Number(noInvHikam), 6), 'nomor INV baru untuk HIKAM');
+  assert.strictEqual(e2.pindahan[0].transaksi.tanggal, '2026-12-16');
+  const sisa = banyakTrx();
+  assert.deepStrictEqual(sisa.map((t) => t.udId).sort(), ['UD1', 'UD4']);
+  assert.strictEqual(stok(brgA.id), stokA);
+
+  sisa.forEach((t) => ok(api('hapusTransaksi', { id: t.id, bulan: '2026-12' }, token)));
+});
+
 cek('kirim ulang reqId yang sama tidak membuat transaksi dobel', () => {
   const r = ok(api('simpanTransaksi', { jenis: 'KELUAR', tanggal: '2026-12-18', pelangganId: 'P1', items: [{ barangId: brgA.id, nama: 'x', qty: 1, harga: 1, udId: 'UD2' }] }, token, 'req-1'));
   assert.deepStrictEqual(r.transaksi.map((t) => t.id).sort(), hasilKeluar.map((t) => t.id).sort());

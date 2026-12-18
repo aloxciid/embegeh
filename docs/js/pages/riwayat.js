@@ -149,10 +149,18 @@
     var m = App.modal({ judul: 'Edit ' + (t.jenis === 'KELUAR' ? App.namaUd(t.udId) + ' — ' + (t.noInv || '') : LABEL_JENIS[t.jenis]), isi: wadah, foot: false, lebar: true, tetap: true });
     wadah.appendChild(App.FormTrx({
       jenis: t.jenis, trx: t,
-      onSelesai: function (daftar) {
+      onSelesai: function (daftar, hasil) {
         m.tutup();
         muat(el);
+        var pindahan = (hasil && hasil.pindahan) || [];
+        if (pindahan.length) {
+          var teks = pindahan.map(function (p) {
+            return (p.baru ? 'transaksi baru ' : '') + App.namaUd(p.udId) + ' (INV ' + (p.transaksi.noInv || '-') + ')';
+          }).join(', ');
+          App.toast('Barang dipindah ke ' + teks + (hasil.dihapus ? '. Transaksi asal kosong dan dihapus.' : ''), 'ok');
+        }
         if (daftar && daftar[0]) setTimeout(function () { detail(daftar[0], el); }, 50);
+        else if (pindahan[0]) setTimeout(function () { detail(pindahan[0].transaksi, el); }, 50);
       }
     }));
   }

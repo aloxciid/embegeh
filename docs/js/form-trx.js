@@ -26,7 +26,7 @@
     var keluar = jenis === 'KELUAR';
     var real = jenis === 'REALISASI';
     var adaHarga = jenis !== 'OPNAME';
-    var pilihUd = real || (keluar && !edit); // UD dipilih per barang
+    var pilihUd = real || keluar; // UD dipilih per barang (saat edit: barang bisa dipindah ke UD lain)
     var s = App.state;
 
     var f;
@@ -152,7 +152,10 @@
       var nUd = {};
       f.items.forEach(function (it) { nUd[it.udId || '?'] = 1; });
       var nUdJml = Object.keys(nUd).length;
-      var info = keluar && !edit && nUdJml > 1 ? '<div class="hint">Akan dibuat ' + nUdJml + ' transaksi (per UD)</div>'
+      var nPindah = edit && keluar ? f.items.filter(function (it) { return it.udId && it.udId !== f.udId; }).length : 0;
+      var info = nPindah ? '<div class="hint" style="color:var(--amber)">' + nPindah + ' barang akan dipindah ke UD lain' +
+          (nPindah === f.items.length ? '; transaksi ini akan terhapus karena kosong' : '') + '</div>'
+        : keluar && !edit && nUdJml > 1 ? '<div class="hint">Akan dibuat ' + nUdJml + ' transaksi (per UD)</div>'
         : real && f.items.length ? '<div class="hint">' + f.items.length + ' barang dari ' + nUdJml + ' UD</div>' : '';
       return '<div class="grow">' + (adaHarga ? '<div class="small muted">Total</div><div class="tot">' + App.rp(tot) + '</div>' :
         '<div class="small muted">' + f.items.length + ' barang</div><div class="tot">' + App.qty(q) + '</div>') + info + '</div>' +
@@ -373,7 +376,7 @@
         }
         App.toast('Tersimpan ✓', 'ok');
         if (!real) App.muatUlangMaster().catch(function () {});
-        if (opsi.onSelesai) opsi.onSelesai(real ? hasil : hasil.transaksi);
+        if (opsi.onSelesai) opsi.onSelesai(real ? hasil : hasil.transaksi, hasil);
       }).catch(function () {});
     }
 

@@ -88,7 +88,7 @@
       if (edit && keluar) {
         var ud = App.ud(f.udId);
         h += '<div class="field"><label class="f">Jam nota</label><input class="in" type="time" step="1" data-f="jam" value="' + esc(f.jam || '') + '"></div>';
-        if (App.punyaNota(ud)) h += '<div class="field"><label class="f">No. Nota</label><input class="in" data-f="noNota" value="' + esc(f.noNota) + '"></div>';
+        h += '<div class="field"><label class="f">No. Nota</label><input class="in" data-f="noNota" value="' + esc(f.noNota) + '"></div>';
         h += '<div class="field"><label class="f">No. Invoice</label><input class="in" data-f="noInv" value="' + esc(f.noInv) + '"></div>';
       }
       h += '<div class="field" style="grid-column:1/-1"><label class="f">Catatan</label><input class="in" data-f="catatan" value="' + esc(f.catatan || '') + '" placeholder="opsional"></div>';
@@ -134,7 +134,7 @@
         return urut.map(function (k) {
           var tot = grup[k].reduce(function (a, i) { return a + subtotal(f.items[i]); }, 0);
           var udK = App.ud(k);
-          var manual = keluar && !edit && udK && App.punyaNota(udK) && udK.notaMode === 'MANUAL';
+          var manual = keluar && !edit && udK && udK.notaMode === 'MANUAL';
           return '<div class="ud-group"><div class="ud-head"><span>' + (k ? esc(App.namaUd(k)) : '<span style="color:var(--red)">⚠ UD belum dipilih</span>') +
             '</span><span>' + App.rp(tot) + '</span></div>' +
             (manual ? '<div class="row" style="padding:8px 12px;background:#fffdf5;border-top:1px solid #f0f2f4"><label class="f" style="margin:0;white-space:nowrap">No. nota</label>' +
@@ -332,7 +332,7 @@
         f.items.forEach(function (it) { if (it.udId) udDipakai[it.udId] = 1; });
         for (var u in udDipakai) {
           var ud = App.ud(u);
-          if (ud && App.punyaNota(ud) && ud.notaMode === 'MANUAL' && !String((f.notaManual || {})[u] || '').trim()) return 'Isi No. nota untuk ' + ud.nama + '.';
+          if (ud && ud.notaMode === 'MANUAL' && !String((f.notaManual || {})[u] || '').trim()) return 'Isi No. nota untuk ' + ud.nama + '.';
         }
       }
       return '';

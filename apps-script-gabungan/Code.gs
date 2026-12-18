@@ -13,7 +13,7 @@
 
 var APP = {
   NAMA: 'EMBEGEH',
-  VERSI: '2026-12-19.5',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
+  VERSI: '2026-12-19.6',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
   FOLDER: 'EMBEGEH',          // folder utama di Google Drive
   DB_NAMA: 'DB_Utama',
   MAKS_SESI: 100,             // jumlah perangkat login yang diingat (sesi tidak kedaluwarsa)
@@ -904,7 +904,6 @@ function aksiSimpanTransaksi_(data, user) {
 
 /** Nomor nota untuk transaksi baru sesuai mode UD. nota = urutan bersama (diubah di tempat). */
 function nomorNotaBaru_(ud, nota, notaManual) {
-  if (!ud.desainNota) return '';
   var mode = MODE_NOTA[ud.notaMode] ? ud.notaMode : MODE_NOTA.BERSAMA;
   if (mode === MODE_NOTA.MANUAL) return String((notaManual || {})[ud.id] || '').trim();
   if (mode === MODE_NOTA.OTOMATIS) return String(ud.notaPrefix || '') + pad_(Math.max(1, Math.floor(num_(ud.notaBerikut || 1))), num_(ud.notaDigit));
@@ -940,7 +939,7 @@ function buatKeluar_(data, tanggal, items, user) {
       catatan: String(data.catatan || ''), oleh: user.nama, dibuat: sekarangIso_(), diubah: ''
     };
     ud.noInvBerikut = String(Math.floor(num_(ud.noInvBerikut)) + 1);
-    if (ud.desainNota && ud.notaMode === MODE_NOTA.OTOMATIS) ud.notaBerikut = String(Math.max(1, Math.floor(num_(ud.notaBerikut || 1))) + 1);
+    if (ud.notaMode === MODE_NOTA.OTOMATIS) ud.notaBerikut = String(Math.max(1, Math.floor(num_(ud.notaBerikut || 1))) + 1);
     ubahBaris_('UD', ud._row, ud);
     dibuat.push(tulisTrxBaru_(t, grupUd[udId]));
   });

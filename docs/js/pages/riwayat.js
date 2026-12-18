@@ -105,7 +105,7 @@
       info('Jenis', LABEL_JENIS[t.jenis]) + info('Tanggal', App.tglPanjang(t.tanggal) + (t.jam ? ' · ' + t.jam : '')) +
       (keluar ? info('UD', App.namaUd(t.udId)) + info('Pelanggan', pel ? pel.nama : '-') +
         info('No. Invoice', t.noInv || '-') + info('Tenggat', App.tglPendek(t.tenggat)) +
-        (App.punyaNota(ud) ? info('No. Nota', t.noNota || '-') : '') : '') +
+        info('No. Nota', t.noNota || '-') : '') +
       (t.catatan ? info('Catatan', t.catatan) : '') + info('Dibuat oleh', t.oleh || '-') +
       (t.diubah ? info('Diubah', t.diubah) : '') + '</div>';
     h += '<div class="tbl-wrap"><table class="t"><tr><th>Barang</th><th class="right">Jumlah</th>' +

@@ -138,6 +138,13 @@ cek('mode nomor nota per UD: bersama, otomatis (mulai dari), isi sendiri', () =>
   assert.strictEqual(no('UD1'), 'NoStruk15', 'otomatis per UD');
   assert.strictEqual(no('UD2'), 'NT-' + bersamaSebelum, 'ikut urutan bersama');
   assert.strictEqual(no('UD3'), '015', 'diisi sendiri');
+  // UD tanpa desain nota (HIKAM) tetap mendapat nomor nota
+  ok(api('simpanUD', Object.assign(udP('UD4'), { notaMode: 'OTOMATIS', notaPrefix: 'HKM-', notaDigit: 4, notaBerikut: 1 }), token));
+  const h = ok(api('simpanTransaksi', { jenis: 'KELUAR', tanggal: '2026-12-17', pelangganId: 'P1', items: [{ nama: 'Beras', qty: 1, harga: 1, udId: 'UD4' }] }, token)).transaksi[0];
+  assert.strictEqual(h.noNota, 'HKM-0001', 'UD tanpa desain nota tetap bernomor nota');
+  assert.match(api('notaPdf', { id: h.id, bulan: '2026-12' }, token).error, /tidak memiliki desain nota/, 'tapi tidak bisa cetak struk');
+  ok(api('simpanUD', Object.assign(udP('UD4'), { notaMode: 'BERSAMA' }), token));
+  ok(api('hapusTransaksi', { id: h.id, bulan: '2026-12' }, token));
   assert.strictEqual(udP('UD1').notaBerikut, 16);
   ok(api('simpanUD', Object.assign(udP('UD1'), { notaMode: 'OTOMATIS', notaPrefix: 'NS-', notaDigit: 3, notaBerikut: 7 }), token));
   const r2 = ok(api('simpanTransaksi', { jenis: 'KELUAR', tanggal: '2026-12-17', pelangganId: 'P1', items: [items[0]] }, token)).transaksi;

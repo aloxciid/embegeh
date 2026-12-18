@@ -34,7 +34,7 @@
   function tabUd(w) {
     var nota = App.state.nota || { prefix: 'NT-', berikutnya: 1 };
     var namaNota = App.state.ud.filter(App.punyaNota).map(function (u) { return u.nama.replace(/^UD\.\s*/, ''); }).join(', ');
-    var pakaiBersama = App.state.ud.filter(function (u) { return App.punyaNota(u) && (u.notaMode || 'BERSAMA') === 'BERSAMA'; })
+    var pakaiBersama = App.state.ud.filter(function (u) { return (u.notaMode || 'BERSAMA') === 'BERSAMA'; })
       .map(function (u) { return u.nama.replace(/^UD\.\s*/, ''); }).join(', ');
     w.innerHTML = '<div class="card"><h3>Urutan nota bersama</h3>' +
       '<p class="hint" style="margin-top:0">Dipakai bergantian oleh UD yang memilih <b>Urutan bersama</b> (sekarang: ' + esc(pakaiBersama || 'tidak ada') +
@@ -48,7 +48,8 @@
       '<div class="card" style="padding:0">' + App.state.ud.map(function (u) {
       return '<div class="list-item" data-id="' + esc(u.id) + '"><div class="grow"><div class="judul">' + esc(u.nama) +
         (u.aktif ? '' : ' <span class="badge">nonaktif</span>') + '</div><div class="meta">' +
-        (App.punyaNota(u) ? 'Nota ' + esc(App.DESAIN_NOTA[u.desainNota].label) + ' · ' + esc(ketNota(u)) + ' · jam ' + esc(u.jamMulai + '–' + u.jamSelesai) : 'Tanpa nota') +
+        (App.punyaNota(u) ? 'Desain nota ' + esc(App.DESAIN_NOTA[u.desainNota].label) : 'Tanpa desain nota') + ' · ' + esc(ketNota(u)) +
+        (App.punyaNota(u) ? ' · jam ' + esc(u.jamMulai + '–' + u.jamSelesai) : '') +
         ' · INV berikutnya ' + esc(u.prefixInv + String(u.noInvBerikut).padStart(u.digitInv, '0')) + '</div></div><span class="muted">›</span></div>';
     }).join('') + '</div>';
     w.oninput = function (e) {
@@ -82,7 +83,7 @@
   }
 
   function formUd(u, cb) {
-    var desain = '<option value="">Tanpa nota (hanya invoice)</option>' + Object.keys(App.DESAIN_NOTA).map(function (k) {
+    var desain = '<option value="">Tanpa desain nota (hanya invoice, nomor nota tetap ada)</option>' + Object.keys(App.DESAIN_NOTA).map(function (k) {
       return '<option value="' + k + '"' + (u.desainNota === k ? ' selected' : '') + '>Desain ' + App.DESAIN_NOTA[k].label + '</option>';
     }).join('');
     var h =
@@ -96,11 +97,7 @@
       '</div>' +
       '<div class="field"><label class="f">Tenggat invoice (hari setelah tanggal)</label><input class="in" inputmode="numeric" data-k="tenggatHari" value="' + esc(u.tenggatHari) + '"></div>' +
       '<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">' +
-      '<div class="field"><label class="f">Desain nota</label><select class="in" data-k="desainNota">' + desain + '</select></div>' +
-      '<div data-nota-set>' +
-        '<div class="field"><label class="f" data-lbl1>Baris 1</label><input class="in" data-k="baris1" value="' + esc(u.baris1) + '"></div>' +
-        '<div class="field"><label class="f" data-lbl2>Baris 2</label><input class="in" data-k="baris2" value="' + esc(u.baris2) + '"></div>' +
-        '<div class="card" style="box-shadow:none;border:1px solid var(--line);margin:4px 0 12px">' +
+      '<div class="card" style="box-shadow:none;border:1px solid var(--line);margin:4px 0 12px">' +
           '<div class="field"><label class="f">Nomor nota</label><select class="in" data-k="notaMode">' +
             [['BERSAMA', 'Ikut urutan bersama (NT-…)'], ['OTOMATIS', 'Otomatis per UD (dimulai dari)'], ['MANUAL', 'Isi sendiri saat penjualan']].map(function (o) {
               return '<option value="' + o[0] + '"' + ((u.notaMode || 'BERSAMA') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
@@ -112,6 +109,10 @@
           '</div>' +
           '<div class="hint" data-nota-contoh></div>' +
         '</div>' +
+      '<div class="field"><label class="f">Desain nota</label><select class="in" data-k="desainNota">' + desain + '</select></div>' +
+      '<div data-nota-set>' +
+        '<div class="field"><label class="f" data-lbl1>Baris 1</label><input class="in" data-k="baris1" value="' + esc(u.baris1) + '"></div>' +
+        '<div class="field"><label class="f" data-lbl2>Baris 2</label><input class="in" data-k="baris2" value="' + esc(u.baris2) + '"></div>' +
         '<div class="field"><label class="f">Logo nota (ID atau link file gambar di Drive)</label><input class="in" data-k="logoId" value="' + esc(u.logoId || '') + '" placeholder="kosong = tanpa logo"></div>' +
         '<div class="grid c2">' +
           '<div class="field"><label class="f">Jam nota acak dari</label><input class="in" type="time" data-k="jamMulai" value="' + esc(u.jamMulai) + '"></div>' +

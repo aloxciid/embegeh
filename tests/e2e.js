@@ -24,7 +24,7 @@ const URL = 'http://localhost:' + PORT + '/';
     ['Desaku Bawang Putih Bubuk 6×6×12pcs', 'RTG', 'UD2', 15000], ["Kaldu Jamur Wang's Renceng 10×2×12×6g", 'RTG', 'UD2', 16000],
     ['Tepung Terigu Payung 1KG', 'PAK', 'UD2', 20000], ['Garam Kapal 40×250g', 'PCS', 'UD2', 4000], ['Gulavit 1KG', 'PAK', 'UD2', 25000],
     ['Kacang Kedelai', 'KG', 'UD1', 35000], ['Tahu', 'PAPAN', 'UD3', 82500], ['Minyak Goreng Fortune 12×1L', 'POUCH', 'UD3', 22500],
-    ['Beras Putih', 'KG', 'UD4', 14900]
+    ['Beras Putih', 'KG', 'UD4', 14900], ['Jagung', 'KG', 'UD2', 15000]
   ].map(([nama, s, ud, harga]) => api('simpanBarang', { nama, satuanId: sat[s], kategoriId: kat, udId: ud, harga, stok: 100 }, tok).data);
   const tpl = gas.buatDoc({ paras: ['INVOICE {{INV}}'], tables: [[['No', 'Barang'], ['{{No}}', '{{Nama Barang}}']]] });
   const ud4 = ctx.udPublik_(ctx.bacaTabel_('UD').find((u) => u.id === 'UD4'));
@@ -86,9 +86,8 @@ const URL = 'http://localhost:' + PORT + '/';
   // Nota NAJIYAH
   async function nota(nomorKartu, file) {
     await page.locator('.modal .card').nth(nomorKartu).locator('[data-nota]').click();
-    await page.waitForSelector('.nota-preview .nota');
-    await page.waitForTimeout(600);
-    await page.locator('.nota-preview .nota').last().screenshot({ path: path.join(OUT, file) });
+    await page.waitForSelector('.modal h3:text-matches("^Nota")');
+    hasil.push('nota PDF: ' + await page.locator('.modal-bg').last().locator('a[download]').getAttribute('download'));
     await page.locator('.modal-bg').last().locator('[data-tutup]').first().click();
   }
   const kartu = await page.locator('.modal .card').allTextContents();
@@ -111,9 +110,8 @@ const URL = 'http://localhost:' + PORT + '/';
   await page.screenshot({ path: path.join(OUT, '06-riwayat-pc.png') });
   await page.locator('.list-item', { hasText: 'Mentimun' }).click();
   await page.click('.modal [data-a="nota"]');
-  await page.waitForSelector('.nota-preview .nota');
-  await page.waitForTimeout(600);
-  await page.locator('.nota-preview .nota').screenshot({ path: path.join(OUT, '07-nota-nabila.png') });
+  await page.waitForSelector('.modal h3:text-matches("^Nota")');
+  hasil.push('nota NABILA dari riwayat: ' + await page.locator('.modal-bg').last().locator('a[download]').getAttribute('download'));
   await page.locator('.modal-bg').last().locator('[data-tutup]').first().click();
   await page.click('.modal [data-a="edit"]');
   await page.waitForSelector('.modal .form-trx');
@@ -140,27 +138,39 @@ const URL = 'http://localhost:' + PORT + '/';
   await page.screenshot({ path: path.join(OUT, '10-pengaturan-ud.png') });
   await page.keyboard.press('Escape');
 
-  // Cetak nota: pastikan @page 72mm dan print dipanggil
-  await page.goto(URL + '#/riwayat');
-  await page.waitForSelector('.list-item');
-  await page.evaluate(() => { window.__print = 0; });
-  await page.locator('.list-item', { hasText: 'Kacang Kedelai' }).first().click();
-  await page.click('.modal [data-a="nota"]');
-  const pageCss = await page.evaluate(async () => {
-    const t = document.querySelectorAll('.modal-bg');
-    const orig = HTMLIFrameElement.prototype;
-    let css = '';
-    const obs = new MutationObserver(() => {
-      const fr = document.querySelector('iframe[style*="80mm"]');
-      if (fr && fr.contentWindow) fr.contentWindow.print = () => { css = fr.contentDocument.getElementById('pg').textContent; };
-    });
-    obs.observe(document.body, { childList: true });
-    document.querySelector('[data-cetak]').click();
-    for (let i = 0; i < 40 && !css; i++) await new Promise((r) => setTimeout(r, 100));
-    obs.disconnect();
-    return css;
-  });
-  hasil.push('@page cetak: ' + pageCss);
+  // Realisasi: buat → export PDF → proses jadi penjualan
+  await page.goto(URL + '#/realisasi');
+  await page.click('[data-baru]');
+  await page.waitForSelector('.modal .form-trx');
+  await page.fill('.modal [data-f="tanggalPo"]', '2026-12-26');
+  await page.fill('.modal [data-f="tanggalDis"]', '2026-12-27');
+  async function tambahM(kata, qty) {
+    await page.fill('.modal [data-cari]', kata);
+    await page.waitForSelector('.modal .saran:not(.hidden) [data-pilih="0"]');
+    await page.keyboard.press('Enter');
+    await page.locator('.modal [data-items] [data-i="qty"]').last().fill(String(qty));
+  }
+  await tambahM('beras', 132);
+  await tambahM('jagung', 46);
+  await tambahM('tahu', 16);
+  await tambahM('kacang kedelai', 5);
+  await page.screenshot({ path: path.join(OUT, '18-realisasi-form.png') });
+  await page.click('.modal [data-aksi="simpan"]');
+  await page.waitForSelector('.modal [data-a="proses"]');
+  hasil.push('realisasi tersimpan: ' + await page.textContent('.modal h3'));
+  await page.screenshot({ path: path.join(OUT, '19-realisasi-detail.png') });
+  await page.click('.modal [data-a="pdf"]');
+  await page.waitForSelector('.modal-bg:last-child a[download]');
+  hasil.push('realisasi PDF: ' + await page.locator('.modal-bg').last().locator('a[download]').getAttribute('download') +
+    ' | drive: ' + (await page.locator('.modal-bg').last().locator('.hint a').count()));
+  await page.locator('.modal-bg').last().locator('[data-tutup]').first().click();
+  await page.click('.modal [data-a="proses"]');
+  await page.locator('.modal-bg').last().locator('.btn.pri').click();
+  await page.waitForSelector('.modal h3:text("Penjualan tersimpan ✓")');
+  hasil.push('realisasi diproses: ' + await page.locator('.modal .card').count() + ' transaksi');
+  await page.locator('.modal-bg').last().locator('.btn.pri').click();
+  await page.waitForSelector('.list-item .badge.pri');
+  await page.screenshot({ path: path.join(OUT, '20-realisasi-list.png') });
 
   // ================= HP =================
   const hp = await browser.newContext(Object.assign({}, devices['iPhone 13']));

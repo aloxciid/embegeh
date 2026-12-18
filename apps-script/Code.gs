@@ -29,6 +29,13 @@ function rute_() {
     simpanTransaksi: [aksiSimpanTransaksi_, true, true],
     hapusTransaksi:  [aksiHapusTransaksi_, true, true],
     invoicePdf:      [aksiInvoicePdf_, true, false],
+    notaPdf:         [aksiNotaPdf_, true, false],
+
+    daftarRealisasi: [aksiDaftarRealisasi_, true, false],
+    simpanRealisasi: [aksiSimpanRealisasi_, true, true],
+    hapusRealisasi:  [aksiHapusRealisasi_, true, true],
+    prosesRealisasi: [aksiProsesRealisasi_, true, true],
+    realisasiPdf:    [aksiRealisasiPdf_, true, true],
 
     ringkasan:       [aksiRingkasan_, true, false],
     laporan:         [aksiLaporan_, true, false],

@@ -88,6 +88,8 @@ function buatGas(opsi) {
     getUrl() { return 'https://drive.google.com/drive/folders/' + this.id; }
     getFoldersByName(n) { const l = Object.values(folders).filter((f) => f.parent === this && f.name === n); return iter(l); }
     createFolder(n) { return new Folder(n, this); }
+    getFilesByName(n) { return iter(Object.keys(files).filter((id) => files[id].parent === this && files[id].name === n && !files[id].trashed).map((id) => fileObj(id))); }
+    createFile(blob) { const id = idBaru('file'); files[id] = { kind: 'file', name: blob.getName(), parent: this, bytes: blob.getBytes(), created: new Date() }; return fileObj(id); }
     getFiles() { return iter(Object.keys(files).filter((id) => files[id].parent === this && !files[id].trashed).map((id) => fileObj(id))); }
   }
   const folders = {};
@@ -109,7 +111,8 @@ function buatGas(opsi) {
           doc: f.doc ? JSON.parse(JSON.stringify(f.doc)) : undefined });
         return fileObj(nid);
       },
-      getAs: () => ({ getBytes: () => Array.from(Buffer.from('%PDF-mock ' + JSON.stringify(files[id].doc))) })
+      getAs: () => blobPdf(files[id].doc),
+      getBlob: () => blobPdf('logo')
     };
   }
   const DriveApp = {
@@ -138,7 +141,35 @@ function buatGas(opsi) {
       }
     };
   }
+  function blobPdf(isi) {
+    let nama = '';
+    return { getBytes: () => Array.from(Buffer.from('%PDF-mock ' + JSON.stringify(isi))), setName(n) { nama = n; return this; }, getName: () => nama };
+  }
+  // Dokumen baru: proxy berantai yang mencatat semua teks yang ditambahkan
+  function docBaru(name) {
+    const id = idBaru('newdoc');
+    const log = [];
+    files[id] = { kind: 'doc', name, parent: root, log };
+    const teks = (a) => (Array.isArray(a) ? JSON.stringify(a) : typeof a === 'string' ? a : typeof a === 'number' ? a : undefined);
+    const proxy = new Proxy(function () {}, {
+      get(t, prop) {
+        if (prop === 'getId') return () => id;
+        if (prop === 'getAs') return () => blobPdf(log);
+        if (prop === 'getNumRows') return () => 3;
+        if (prop === 'getHeight' || prop === 'getWidth') return () => 100;
+        return (...args) => {
+          if (['appendParagraph', 'appendTable', 'appendTableCell', 'setText', 'insertImage'].includes(prop)) log.push([prop].concat(args.map(teks).filter((x) => x !== undefined)));
+          if (prop === 'setAlignment') log.push(['align', String(args[0])]);
+          return proxy;
+        };
+      }
+    });
+    return proxy;
+  }
   const DocumentApp = {
+    create: (name) => docBaru(name),
+    Attribute: { FONT_FAMILY: 'FONT_FAMILY', FONT_SIZE: 'FONT_SIZE', BOLD: 'BOLD', FOREGROUND_COLOR: 'FOREGROUND_COLOR' },
+    HorizontalAlignment: { LEFT: 'LEFT', CENTER: 'CENTER', RIGHT: 'RIGHT' },
     openById: (id) => {
       const f = files[id];
       return { getBody: () => buatElemen(f.doc), getHeader: () => null, getFooter: () => null, saveAndClose: () => {} };

@@ -37,11 +37,11 @@
 
         h += '<div class="grid c2 stack">';
         h += '<div class="card"><h3>Aksi cepat</h3><div class="menu-grid">' +
+          '<a href="#/realisasi"><span class="ic">📋</span>Realisasi</a>' +
           '<a href="#/keluar"><span class="ic">🧾</span>Penjualan</a>' +
           '<a href="#/masuk"><span class="ic">📦</span>Stok Masuk</a>' +
           '<a href="#/opname"><span class="ic">⚖️</span>Opname</a>' +
           '<a href="#/riwayat"><span class="ic">📜</span>Riwayat</a>' +
-          '<a href="#/barang"><span class="ic">🏷️</span>Barang</a>' +
           '<a href="#/laporan"><span class="ic">📊</span>Laporan</a></div></div>';
         h += '<div class="card"><h3>Stok di bawah minimum</h3>';
         if (!d.stokRendah.length) h += '<div class="empty">Tidak ada 👍</div>';

@@ -56,6 +56,7 @@
       '<div data-nota-set>' +
         '<div class="field"><label class="f" data-lbl1>Baris 1</label><input class="in" data-k="baris1" value="' + esc(u.baris1) + '"></div>' +
         '<div class="field"><label class="f" data-lbl2>Baris 2</label><input class="in" data-k="baris2" value="' + esc(u.baris2) + '"></div>' +
+        '<div class="field"><label class="f">Logo nota (ID atau link file gambar di Drive)</label><input class="in" data-k="logoId" value="' + esc(u.logoId || '') + '" placeholder="kosong = tanpa logo"></div>' +
         '<div class="grid c2">' +
           '<div class="field"><label class="f">Awalan No. Nota</label><input class="in" data-k="prefixNota" value="' + esc(u.prefixNota) + '"></div>' +
           '<div class="field"><label class="f">No. Nota berikutnya</label><input class="in" inputmode="numeric" data-k="noNotaBerikut" value="' + esc(u.noNotaBerikut) + '"></div>' +

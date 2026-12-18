@@ -57,38 +57,7 @@ function aksiSimpanTransaksi_(data, user) {
 
   if (data.id) return { transaksi: [ubahTransaksi_(data, jenis, tanggal, items, user)] };
 
-  var barangMap = petaBarang_();
-  if (jenis === JENIS.KELUAR) {
-    var grupUd = {};
-    var urutanUd = [];
-    items.forEach(function (it) {
-      var udId = it.udId || (barangMap[it.barangId] || {}).udId || '';
-      if (!udId) throw new Error('Pilih UD untuk barang "' + it.nama + '".');
-      if (!grupUd[udId]) { grupUd[udId] = []; urutanUd.push(udId); }
-      grupUd[udId].push(it);
-    });
-    var udRows = bacaTabel_('UD');
-    var grup = urutanUd.length > 1 ? 'G' + Utilities.formatDate(new Date(), tz_(), 'yyMMddHHmmss') + acak_(3) : '';
-    var dibuat = [];
-    urutanUd.forEach(function (udId) {
-      var ud = udRows.filter(function (u) { return u.id === udId; })[0];
-      if (!ud) throw new Error('UD ' + udId + ' tidak ditemukan.');
-      var t = {
-        id: idTrx_(tanggal), jenis: jenis, grup: grup, udId: udId,
-        pelangganId: String(data.pelangganId || ''), tanggal: tanggal,
-        jam: jamAcak_(ud.jamMulai, ud.jamSelesai),
-        tenggat: data.tenggat ? cekTanggal_(data.tenggat, 'Tenggat') : tambahHari_(tanggal, ud.tenggatHari),
-        noNota: ud.desainNota ? ud.prefixNota + Math.floor(num_(ud.noNotaBerikut)) : '',
-        noInv: ud.prefixInv + pad_(Math.floor(num_(ud.noInvBerikut)), num_(ud.digitInv)),
-        catatan: String(data.catatan || ''), oleh: user.nama, dibuat: sekarangIso_(), diubah: ''
-      };
-      if (ud.desainNota) ud.noNotaBerikut = String(Math.floor(num_(ud.noNotaBerikut)) + 1);
-      ud.noInvBerikut = String(Math.floor(num_(ud.noInvBerikut)) + 1);
-      ubahBaris_('UD', ud._row, ud);
-      dibuat.push(tulisTrxBaru_(t, grupUd[udId]));
-    });
-    return { transaksi: dibuat };
-  }
+  if (jenis === JENIS.KELUAR) return { transaksi: buatKeluar_(data, tanggal, items, user) };
 
   var t2 = {
     id: idTrx_(tanggal), jenis: jenis, grup: '', udId: String(data.udId || ''),
@@ -97,6 +66,40 @@ function aksiSimpanTransaksi_(data, user) {
     oleh: user.nama, dibuat: sekarangIso_(), diubah: ''
   };
   return { transaksi: [tulisTrxBaru_(t2, items)] };
+}
+
+/** Buat transaksi penjualan baru, dipecah per UD. Dipakai juga oleh Realisasi. */
+function buatKeluar_(data, tanggal, items, user) {
+  var barangMap = petaBarang_();
+  var grupUd = {};
+  var urutanUd = [];
+  items.forEach(function (it) {
+    var udId = it.udId || (barangMap[it.barangId] || {}).udId || '';
+    if (!udId) throw new Error('Pilih UD untuk barang "' + it.nama + '".');
+    if (!grupUd[udId]) { grupUd[udId] = []; urutanUd.push(udId); }
+    grupUd[udId].push(it);
+  });
+  var udRows = bacaTabel_('UD');
+  var grup = data.grup || (urutanUd.length > 1 ? 'G' + Utilities.formatDate(new Date(), tz_(), 'yyMMddHHmmss') + acak_(3) : '');
+  var dibuat = [];
+  urutanUd.forEach(function (udId) {
+    var ud = udRows.filter(function (u) { return u.id === udId; })[0];
+    if (!ud) throw new Error('UD ' + udId + ' tidak ditemukan.');
+    var t = {
+      id: idTrx_(tanggal), jenis: JENIS.KELUAR, grup: grup, udId: udId,
+      pelangganId: String(data.pelangganId || ''), tanggal: tanggal,
+      jam: jamAcak_(ud.jamMulai, ud.jamSelesai),
+      tenggat: data.tenggat ? cekTanggal_(data.tenggat, 'Tenggat') : tambahHari_(tanggal, ud.tenggatHari),
+      noNota: ud.desainNota ? ud.prefixNota + Math.floor(num_(ud.noNotaBerikut)) : '',
+      noInv: ud.prefixInv + pad_(Math.floor(num_(ud.noInvBerikut)), num_(ud.digitInv)),
+      catatan: String(data.catatan || ''), oleh: user.nama, dibuat: sekarangIso_(), diubah: ''
+    };
+    if (ud.desainNota) ud.noNotaBerikut = String(Math.floor(num_(ud.noNotaBerikut)) + 1);
+    ud.noInvBerikut = String(Math.floor(num_(ud.noInvBerikut)) + 1);
+    ubahBaris_('UD', ud._row, ud);
+    dibuat.push(tulisTrxBaru_(t, grupUd[udId]));
+  });
+  return dibuat;
 }
 
 function normalItems_(items, jenis) {

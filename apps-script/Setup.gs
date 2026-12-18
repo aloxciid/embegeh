@@ -3,7 +3,7 @@
  * Aman dijalankan ulang: tidak menghapus data yang sudah ada.
  *
  * Membuat:
- *  - Folder Drive "EMBEGEH" (+ Arsip, Backup, Temp)
+ *  - Folder Drive "EMBEGEH" (+ Arsip, Backup, Temp, Realisasi)
  *  - Spreadsheet DB_Utama dengan semua sheet
  *  - Data awal 6 UD, pelanggan SPPG Sukaraja 3, akun admin / admin123
  *  - Trigger arsip bulanan (tanggal 1, 01.00) & backup mingguan (Minggu)
@@ -22,7 +22,7 @@ function setup() {
     folder = it.hasNext() ? it.next() : DriveApp.getRootFolder().createFolder(APP.FOLDER);
     p.setProperty('FOLDER_ID', folder.getId());
   }
-  ['Arsip', 'Backup', 'Temp'].forEach(function (n) { subfolder_(folder, n); });
+  ['Arsip', 'Backup', 'Temp', 'Realisasi'].forEach(function (n) { subfolder_(folder, n); });
 
   // 2. Database
   var ss = null;

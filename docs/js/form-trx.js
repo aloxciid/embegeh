@@ -24,11 +24,21 @@
     var jenis = opsi.jenis;
     var edit = !!opsi.trx;
     var keluar = jenis === 'KELUAR';
+    var real = jenis === 'REALISASI';
     var adaHarga = jenis !== 'OPNAME';
+    var pilihUd = real || (keluar && !edit); // UD dipilih per barang
     var s = App.state;
 
     var f;
-    if (edit) {
+    if (edit && real) {
+      var r0 = opsi.trx;
+      f = {
+        tanggalPo: r0.tanggalPo, tanggalDis: r0.tanggalDis, pelangganId: r0.pelangganId, catatan: r0.catatan,
+        items: r0.items.map(function (it) {
+          return { barangId: it.barangId, nama: it.nama, qty: it.qty, satuan: it.satuan, harga: it.harga, udId: it.udId };
+        })
+      };
+    } else if (edit) {
       var t = opsi.trx;
       f = {
         tanggal: t.tanggal, jam: t.jam, pelangganId: t.pelangganId, tenggat: t.tenggat, catatan: t.catatan,
@@ -41,7 +51,8 @@
       f = null;
       try { f = JSON.parse(localStorage.getItem(kunciDraft(jenis)) || 'null'); } catch (e) { f = null; }
       if (!f) f = { tanggal: App.hariIniLokal(), pelangganId: '', tenggat: '', catatan: '', items: [], reqId: App.reqId() };
-      if (keluar && !f.pelangganId) {
+      if (real && !f.tanggalPo) { f.tanggalPo = App.hariIniLokal(); f.tanggalDis = App.hariIniLokal(); }
+      if ((keluar || real) && !f.pelangganId) {
         var akt = s.pelanggan.filter(function (x) { return x.aktif; });
         if (akt.length) f.pelangganId = akt[0].id;
       }
@@ -61,12 +72,17 @@
 
     function headerHtml() {
       var h = '<div class="grid c3 stack">';
-      h += '<div class="field"><label class="f">Tanggal</label><input class="in" type="date" data-f="tanggal" value="' + esc(f.tanggal) + '"></div>';
-      if (keluar) {
+      if (real) {
+        h += '<div class="field"><label class="f">Tanggal PO</label><input class="in" type="date" data-f="tanggalPo" value="' + esc(f.tanggalPo) + '"></div>';
+        h += '<div class="field"><label class="f">Tanggal distribusi</label><input class="in" type="date" data-f="tanggalDis" value="' + esc(f.tanggalDis) + '"></div>';
+      } else {
+        h += '<div class="field"><label class="f">Tanggal</label><input class="in" type="date" data-f="tanggal" value="' + esc(f.tanggal) + '"></div>';
+      }
+      if (keluar || real) {
         h += '<div class="field"><label class="f">Pelanggan</label><div class="row">' +
              '<select class="in grow" data-f="pelangganId">' + App.opsi(s.pelanggan.filter(function (x) { return x.aktif || x.id === f.pelangganId; }), f.pelangganId, '— pilih —') + '</select>' +
              '<button class="btn icon" type="button" data-aksi="pelanggan-baru" title="Pelanggan baru">＋</button></div></div>';
-        h += '<div class="field"><label class="f">Tenggat</label><input class="in" type="date" data-f="tenggat" value="' + esc(f.tenggat || '') + '">' +
+        if (keluar) h += '<div class="field"><label class="f">Tenggat</label><input class="in" type="date" data-f="tenggat" value="' + esc(f.tenggat || '') + '">' +
              (edit ? '' : '<div class="hint">Kosongkan = otomatis sesuai pengaturan UD</div>') + '</div>';
       }
       if (edit && keluar) {
@@ -81,7 +97,7 @@
     }
 
     function itemRowHtml(it, idx) {
-      var cls = 'item-row' + (!adaHarga ? ' no-harga' : (keluar && !edit ? '' : ' no-ud'));
+      var cls = 'item-row' + (!adaHarga ? ' no-harga' : (pilihUd ? '' : ' no-ud'));
       var h = '<div class="' + cls + '" data-idx="' + idx + '">';
       var b = App.barang(it.barangId);
       h += '<div class="nm">' + esc(it.nama) + (b ? '<div class="hint">Stok: ' + App.qty(b.stok) + ' ' + esc(App.namaSatuan(b.satuanId)) + '</div>' : '<div class="hint">tidak terhubung ke master</div>') + '</div>';
@@ -91,7 +107,7 @@
         h += '<div><span class="lbl-m">Harga</span><input class="in sm" inputmode="decimal" data-i="harga" value="' + esc(it.harga === '' ? '' : it.harga) + '"></div>';
         h += '<div class="sub" data-sub>' + App.rp(subtotal(it)) + '</div>';
       }
-      if (keluar && !edit) {
+      if (pilihUd) {
         h += '<div class="udsel"><span class="lbl-m">UD</span><select class="in sm" data-i="udId">' + App.opsi(App.udAktif(), it.udId, '— pilih UD —') + '</select></div>';
       }
       h += '<div class="del"><button class="btn icon sm red" type="button" data-aksi="hapus-item" title="Hapus">✕</button></div>';
@@ -101,14 +117,14 @@
 
     function headRow() {
       if (!adaHarga) return '<div class="item-row no-harga item-head"><div>Barang</div><div>Selisih (+/−)</div><div>Satuan</div><div></div></div>';
-      var cls = 'item-row item-head' + (keluar && !edit ? '' : ' no-ud');
+      var cls = 'item-row item-head' + (pilihUd ? '' : ' no-ud');
       return '<div class="' + cls + '"><div>Barang</div><div>Jumlah</div><div>Satuan</div><div>Harga</div><div class="right">Subtotal</div>' +
-        (keluar && !edit ? '<div>UD</div>' : '') + '<div></div></div>';
+        (pilihUd ? '<div>UD</div>' : '') + '<div></div></div>';
     }
 
     function itemsHtml() {
       if (!f.items.length) return '<div class="empty">Belum ada barang. Cari barang di atas untuk menambahkan.</div>';
-      if (keluar && !edit) {
+      if (pilihUd) {
         var grup = {}, urut = [];
         f.items.forEach(function (it, i) {
           var k = it.udId || '';
@@ -130,7 +146,9 @@
       var q = f.items.reduce(function (a, it) { return a + (Number(it.qty) || 0); }, 0);
       var nUd = {};
       f.items.forEach(function (it) { nUd[it.udId || '?'] = 1; });
-      var info = keluar && !edit && Object.keys(nUd).length > 1 ? '<div class="hint">Akan dibuat ' + Object.keys(nUd).length + ' transaksi (per UD)</div>' : '';
+      var nUdJml = Object.keys(nUd).length;
+      var info = keluar && !edit && nUdJml > 1 ? '<div class="hint">Akan dibuat ' + nUdJml + ' transaksi (per UD)</div>'
+        : real && f.items.length ? '<div class="hint">' + f.items.length + ' barang dari ' + nUdJml + ' UD</div>' : '';
       return '<div class="grow">' + (adaHarga ? '<div class="small muted">Total</div><div class="tot">' + App.rp(tot) + '</div>' :
         '<div class="small muted">' + f.items.length + ' barang</div><div class="tot">' + App.qty(q) + '</div>') + info + '</div>' +
         (edit ? '' : '<button class="btn" type="button" data-aksi="kosongkan">Kosongkan</button>') +
@@ -154,7 +172,7 @@
     function tambahItem(b) {
       var it = {
         barangId: b ? b.id : '', nama: b ? b.nama : '', qty: '', satuan: b ? App.namaSatuan(b.satuanId) : '',
-        harga: b && adaHarga ? (b.harga || '') : '', udId: keluar ? (edit ? f.udId : (b ? b.udId : '')) : ''
+        harga: b && adaHarga ? (b.harga || '') : '', udId: real ? (b ? b.udId : '') : keluar ? (edit ? f.udId : (b ? b.udId : '')) : ''
       };
       f.items.push(it);
       simpanDraft();
@@ -240,7 +258,7 @@
         if (subEl) subEl.textContent = App.rp(subtotal(it));
         el.querySelector('[data-total]').innerHTML = totalHtml();
         // perbarui subtotal grup UD
-        if (keluar && !edit) {
+        if (pilihUd) {
           var grupEl = e.target.closest('.ud-group');
           if (grupEl) {
             var tot = f.items.filter(function (x) { return (x.udId || '') === (it.udId || ''); }).reduce(function (a, x) { return a + subtotal(x); }, 0);
@@ -275,6 +293,7 @@
           if (!ya) return;
           localStorage.removeItem(kunciDraft(jenis));
           f = { tanggal: App.hariIniLokal(), pelangganId: f.pelangganId, tenggat: '', catatan: '', items: [], reqId: App.reqId() };
+          if (real) { f.tanggalPo = App.hariIniLokal(); f.tanggalDis = App.hariIniLokal(); }
           render();
         });
       } else if (aksi === 'pelanggan-baru') {
@@ -289,16 +308,18 @@
     });
 
     function validasi() {
-      if (!f.tanggal) return 'Tanggal wajib diisi.';
+      if (real) {
+        if (!f.tanggalPo || !f.tanggalDis) return 'Tanggal PO dan tanggal distribusi wajib diisi.';
+      } else if (!f.tanggal) return 'Tanggal wajib diisi.';
       if (!f.items.length) return 'Belum ada barang.';
       for (var i = 0; i < f.items.length; i++) {
         var it = f.items[i];
         if (!it.nama) return 'Nama barang baris ' + (i + 1) + ' kosong.';
         var q = Number(it.qty);
         if (it.qty === '' || isNaN(q) || (jenis === 'OPNAME' ? q === 0 : q <= 0)) return 'Jumlah "' + it.nama + '" belum benar.';
-        if (keluar && !edit && !it.udId) return 'Pilih UD untuk "' + it.nama + '".';
+        if (pilihUd && !it.udId) return 'Pilih UD untuk "' + it.nama + '".';
       }
-      if (keluar && !f.pelangganId) return 'Pilih pelanggan.';
+      if ((keluar || real) && !f.pelangganId) return 'Pilih pelanggan.';
       return '';
     }
 
@@ -320,19 +341,23 @@
         if (f.noNota !== undefined) data.noNota = f.noNota;
         if (f.noInv !== undefined) data.noInv = f.noInv;
       }
+      if (real) {
+        data = { id: edit ? opsi.trx.id : '', tanggalPo: f.tanggalPo, tanggalDis: f.tanggalDis, pelangganId: f.pelangganId,
+          catatan: f.catatan, items: data.items };
+      }
       var reqId = edit ? App.reqId() : (f.reqId || (f.reqId = App.reqId()));
       simpanDraft();
       App.proses('Menyimpan…', function () {
-        return App.api('simpanTransaksi', data, { reqId: reqId });
+        return App.api(real ? 'simpanRealisasi' : 'simpanTransaksi', data, { reqId: reqId });
       }).then(function (hasil) {
         if (!edit) {
           localStorage.removeItem(kunciDraft(jenis));
-          f = { tanggal: f.tanggal, pelangganId: f.pelangganId, tenggat: '', catatan: '', items: [], reqId: App.reqId() };
+          f = { tanggal: f.tanggal, tanggalPo: f.tanggalPo, tanggalDis: f.tanggalDis, pelangganId: f.pelangganId, tenggat: '', catatan: '', items: [], reqId: App.reqId() };
           render();
         }
         App.toast('Tersimpan ✓', 'ok');
-        App.muatUlangMaster().catch(function () {});
-        if (opsi.onSelesai) opsi.onSelesai(hasil.transaksi);
+        if (!real) App.muatUlangMaster().catch(function () {});
+        if (opsi.onSelesai) opsi.onSelesai(real ? hasil : hasil.transaksi);
       }).catch(function () {});
     }
 

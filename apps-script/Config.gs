@@ -17,7 +17,7 @@ var APP = {
 // Urutan kolom setiap sheet. Semua sel disimpan sebagai teks biasa.
 var SKEMA = {
   Users: ['id', 'username', 'nama', 'salt', 'hash', 'aktif', 'dibuat'],
-  UD: ['id', 'nama', 'kode', 'baris1', 'baris2', 'desainNota', 'templateId',
+  UD: ['id', 'nama', 'kode', 'baris1', 'baris2', 'desainNota', 'templateId', 'logoId',
        'jamMulai', 'jamSelesai', 'prefixNota', 'noNotaBerikut',
        'prefixInv', 'noInvBerikut', 'digitInv', 'tenggatHari', 'urut', 'aktif'],
   Kategori: ['id', 'nama'],
@@ -27,6 +27,9 @@ var SKEMA = {
   Transaksi: ['id', 'jenis', 'grup', 'udId', 'pelangganId', 'tanggal', 'jam', 'tenggat',
               'noNota', 'noInv', 'totalQty', 'total', 'catatan', 'oleh', 'dibuat', 'diubah'],
   Detail: ['id', 'trxId', 'urut', 'barangId', 'nama', 'qty', 'satuan', 'harga', 'subtotal'],
+  Realisasi: ['id', 'tanggalPo', 'tanggalDis', 'pelangganId', 'catatan', 'totalQty', 'total',
+              'status', 'trxIds', 'fileId', 'namaFile', 'oleh', 'dibuat', 'diubah'],
+  RealisasiDetail: ['id', 'realId', 'urut', 'barangId', 'nama', 'qty', 'satuan', 'harga', 'subtotal', 'udId'],
   Arsip_Index: ['bulan', 'fileId', 'jumlahTrx', 'dibuat'],
   Rekap: ['bulan', 'udId', 'jumlahTrx', 'totalQty', 'omzet', 'diubah'],
   Pengaturan: ['kunci', 'nilai']
@@ -47,7 +50,8 @@ var UD_AWAL = [
   { id: 'UD2', nama: 'UD. NABILA', kode: 'NABILA',
     baris1: 'Montong kirik, Des.Montong Beter, Kec.Sakra Barat, Kab.Lombok Timur',
     baris2: 'Selamat Datang Di Toko Kami',
-    desainNota: 'NABILA', templateId: '1k8zihUYqKdgUIYDinWoEW0LYsO9OFLfsQErXqVGDbYQ' },
+    desainNota: 'NABILA', templateId: '1k8zihUYqKdgUIYDinWoEW0LYsO9OFLfsQErXqVGDbYQ',
+    logoId: '1PjDWcy4Z8CEA8fhdOHcnzPscMn_N0HZ2' },
   { id: 'UD3', nama: 'UD. JANNATUN NAIM', kode: 'JANNATUNNAIM',
     baris1: 'Montong Kirik-Desa Montong Beter-Sakra Barat-Lombok Timur',
     baris2: 'ADMIN-JANNATUNNAIM',

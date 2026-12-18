@@ -6,6 +6,7 @@
 
   var MENU = [
     { r: 'beranda', ic: '🏠', t: 'Beranda' },
+    { r: 'realisasi', ic: '📋', t: 'Realisasi' },
     { r: 'keluar', ic: '🧾', t: 'Penjualan' },
     { r: 'masuk', ic: '📦', t: 'Stok Masuk' },
     { r: 'opname', ic: '⚖️', t: 'Opname' },
@@ -15,7 +16,7 @@
     { r: 'laporan', ic: '📊', t: 'Laporan & Arsip' },
     { r: 'pengaturan', ic: '⚙️', t: 'Pengaturan' }
   ];
-  var NAV_HP = ['beranda', 'keluar', 'riwayat', 'barang', 'menu'];
+  var NAV_HP = ['beranda', 'realisasi', 'keluar', 'riwayat', 'menu'];
 
   App.pages.menu = {
     judul: 'Menu',

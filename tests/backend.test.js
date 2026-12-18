@@ -233,6 +233,74 @@ cek('backup & pengguna', () => {
   assert.ok(api('login', { username: 'admin', password: 'barubaru' }).ok);
 });
 
+cek('nota PDF lewat Google Docs dengan huruf asli & harga rata kanan', () => {
+  const naj = hasilKeluar.find((t) => t.udId === 'UD1');
+  const r = ok(api('notaPdf', { id: naj.id, bulan: '2026-12' }, token));
+  assert.strictEqual(r.nama, 'NOTA_NT189_18122026.pdf');
+  const log = JSON.parse(Buffer.from(r.base64, 'base64').toString().slice('%PDF-mock '.length));
+  const teks = log.filter((x) => x[0] === 'appendParagraph').map((x) => x[1]);
+  assert.ok(teks.includes('UD. NAJIYAH'));
+  assert.ok(teks.includes('NT-189   18/12/2026 10:59:01'));
+  const baris = teks.find((x) => x.startsWith('30KG x Rp.35.000'));
+  assert.strictEqual(baris.length, 36, 'harga rata kanan 36 karakter: "' + baris + '"');
+  assert.ok(baris.endsWith('Rp.1.050.000'));
+  assert.ok(teks.includes('Sub Total       : Rp.1.050.000'));
+  gas.files['1PjDWcy4Z8CEA8fhdOHcnzPscMn_N0HZ2'] = { kind: 'file', name: 'logo.png', parent: null };
+  const nab = hasilKeluar.find((t) => t.udId === 'UD2');
+  const r2 = ok(api('notaPdf', { id: nab.id, bulan: '2026-12' }, token));
+  const log2 = JSON.parse(Buffer.from(r2.base64, 'base64').toString().slice('%PDF-mock '.length));
+  assert.ok(log2.some((x) => x[0] === 'insertImage'), 'logo NABILA');
+  assert.ok(log2.some((x) => x[0] === 'appendTableCell' && x[1] === 'Rp.150.000'));
+  assert.match(api('notaPdf', { id: 'x', bulan: '2026-12' }, token).error, /tidak ditemukan/);
+});
+
+let real;
+cek('realisasi: simpan, edit, nama file, PDF ke folder Realisasi', () => {
+  real = ok(api('simpanRealisasi', { tanggalPo: '2026-09-26', tanggalDis: '2026-09-27', pelangganId: 'P1', items: [
+    { barangId: brgA.id, nama: 'Bawang Merah', qty: 5, satuan: 'KG', harga: 30000 },
+    { barangId: brgB.id, nama: 'Kacang Kedelai', qty: 40, satuan: 'KG', harga: 35000, udId: 'UD1' }
+  ] }, token));
+  assert.strictEqual(real.namaFile, 'Realisasi_PO26DIS27_09_26');
+  assert.strictEqual(real.items[0].udId, 'UD2', 'UD default dari barang');
+  assert.strictEqual(real.total, 1550000);
+  real = ok(api('simpanRealisasi', Object.assign({}, real, { items: real.items.concat([{ nama: 'Beras', qty: 2, satuan: 'KG', harga: 15000, udId: 'UD4' }]) }), token));
+  assert.strictEqual(real.items.length, 3);
+  assert.strictEqual(ctx.bacaTabel_('RealisasiDetail').length, 3);
+  const pdf1 = ok(api('realisasiPdf', { id: real.id }, token));
+  const pdf2 = ok(api('realisasiPdf', { id: real.id }, token));
+  assert.strictEqual(pdf2.nama, 'Realisasi_PO26DIS27_09_26.pdf');
+  const folderReal = Object.values(gas.folders).find((f) => f.name === 'Realisasi');
+  const aktif = Object.values(gas.files).filter((f) => f.parent === folderReal && !f.trashed);
+  assert.strictEqual(aktif.length, 1, 'ekspor ulang menggantikan file lama');
+  assert.notStrictEqual(pdf1.fileId, pdf2.fileId);
+  const log = JSON.parse(Buffer.from(pdf2.base64, 'base64').toString().slice('%PDF-mock '.length));
+  const tabel = log.find((x) => x[0] === 'appendTable' && x[1].includes('NAMA BARANG'));
+  assert.ok(tabel[1].includes('UD. HIKAM') && tabel[1].includes('Rp1,580,000'));
+  const d = ok(api('daftarRealisasi', { bulan: '2026-09' }, token));
+  assert.strictEqual(d.realisasi.length, 1);
+  assert.strictEqual(d.realisasi[0].fileId, pdf2.fileId);
+});
+
+cek('realisasi diproses jadi penjualan per UD (tanggal distribusi) lalu terkunci', () => {
+  const noInvSebelum = ctx.bacaTabel_('UD').find((u) => u.id === 'UD4').noInvBerikut;
+  const h = ok(api('prosesRealisasi', { id: real.id }, token, 'proses-1'));
+  assert.strictEqual(h.transaksi.length, 3);
+  assert.ok(h.transaksi.every((t) => t.tanggal === '2026-09-27' && t.grup === real.id));
+  assert.strictEqual(h.realisasi.status, 'DIPROSES');
+  assert.strictEqual(ctx.bacaTabel_('UD').find((u) => u.id === 'UD4').noInvBerikut, String(Number(noInvSebelum) + 1));
+  // kirim ulang (sinyal putus) tidak dobel
+  ok(api('prosesRealisasi', { id: real.id }, token, 'proses-1'));
+  assert.match(api('prosesRealisasi', { id: real.id }, token).error, /sudah diproses/);
+  assert.match(api('simpanRealisasi', Object.assign({}, real), token).error, /sudah diproses/);
+  const sep = ok(api('daftarTransaksi', { bulan: '2026-09' }, token));
+  assert.strictEqual(sep.transaksi.length, 3);
+  assert.match(sep.transaksi[0].catatan, /Realisasi_PO26DIS27_09_26/);
+  // bersihkan supaya uji arsip berikutnya tetap sama
+  sep.transaksi.forEach((t) => ok(api('hapusTransaksi', { id: t.id, bulan: '2026-09' }, token)));
+  ok(api('hapusRealisasi', { id: real.id }, token));
+  assert.strictEqual(ctx.bacaTabel_('Realisasi').length, 0);
+});
+
 cek('trigger tutupBulanOtomatis di bulan berikutnya', () => {
   gas.setSekarang('2027-01-01T01:05:00+08:00');
   const h = ctx.tutupBulanOtomatis();

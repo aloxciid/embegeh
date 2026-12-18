@@ -5,7 +5,7 @@
 function udPublik_(r) {
   return {
     id: r.id, nama: r.nama, kode: r.kode, baris1: r.baris1, baris2: r.baris2,
-    desainNota: r.desainNota, templateId: r.templateId,
+    desainNota: r.desainNota, templateId: r.templateId, logoId: r.logoId,
     jamMulai: r.jamMulai, jamSelesai: r.jamSelesai,
     prefixNota: r.prefixNota, noNotaBerikut: num_(r.noNotaBerikut),
     prefixInv: r.prefixInv, noInvBerikut: num_(r.noInvBerikut), digitInv: num_(r.digitInv),
@@ -59,6 +59,7 @@ function aksiSimpanUD_(data) {
   o.baris2 = String(data.baris2 || '').trim();
   o.desainNota = String(data.desainNota || '');
   o.templateId = ekstrakIdDrive_(data.templateId);
+  o.logoId = ekstrakIdDrive_(data.logoId);
   o.jamMulai = data.jamMulai;
   o.jamSelesai = data.jamSelesai;
   o.prefixNota = String(data.prefixNota || '');

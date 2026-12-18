@@ -13,7 +13,8 @@ Aplikasi pengelola **6 UD dalam satu aplikasi**: penjualan, stok gudang bersama,
 | Login | Satu role **Admin** (akses penuh). Sesi 6 jam sejak aktivitas terakhir, kunci 5 menit setelah 5x salah password |
 | Penjualan | Barang dari beberapa UD boleh dicampur dalam satu input. Saat disimpan, otomatis **dipecah per UD**, masing-masing dengan nomor INV dan nota sendiri |
 | Stok | Satu gudang bersama. Stok boleh minus. Ada **Stok Masuk** dan **Opname** (+/−) |
-| Nota struk 7,2 cm | Desain **NAJIYAH**, **NABILA**, **JANNATUN NAIM**, persis seperti nota lama. UD lain tidak punya nota |
+| Realisasi | Dibuat **sebelum** nota & invoice: tanggal PO, tanggal distribusi, barang dari beberapa UD. Bisa diedit, diekspor ke PDF (disimpan di folder Drive `EMBEGEH/Realisasi` dengan nama `Realisasi_PO26DIS27_09_26`), lalu **diproses jadi penjualan** per UD bertanggal distribusi |
+| Nota struk 7,2 cm | Desain **NAJIYAH**, **NABILA**, **JANNATUN NAIM**, dibuat lewat Google Docs dengan kode nota lama, jadi huruf dan ukurannya sama persis. PDF tidak disimpan di Drive. UD lain tidak punya nota |
 | Jam nota | Diacak dalam rentang jam per UD (misal 09:00–14:00), disimpan, dan bisa diedit |
 | Invoice PDF | Memakai **template Google Docs** masing-masing UD. PDF dikirim langsung ke browser dan **tidak disimpan di Drive** |
 | Riwayat | Lihat per bulan, cetak ulang nota/invoice, edit, hapus, termasuk transaksi yang sudah diarsip |
@@ -28,7 +29,7 @@ Aplikasi pengelola **6 UD dalam satu aplikasi**: penjualan, stok gudang bersama,
 1. Buka <https://script.google.com>, lalu klik **New project** dan beri nama `EMBEGEH`.
 2. Klik ⚙️ **Project Settings** dan centang **Show "appsscript.json" manifest file in editor**.
 3. Kembali ke **Editor**, lalu buat file-file berikut. Salin isinya dari folder `apps-script/`:
-   `Config.gs`, `Db.gs`, `Auth.gs`, `Code.gs`, `Master.gs`, `Transaksi.gs`, `Invoice.gs`, `Arsip.gs`, `Setup.gs`, `Migrasi.gs`.
+   `Config.gs`, `Db.gs`, `Auth.gs`, `Code.gs`, `Master.gs`, `Transaksi.gs`, `Realisasi.gs`, `Nota.gs`, `Invoice.gs`, `Arsip.gs`, `Setup.gs`, `Migrasi.gs`.
    Ganti juga isi `appsscript.json`. File `Code.gs` bawaan boleh ditimpa.
 4. Di dropdown fungsi, pilih **`setup`** lalu klik **▶ Run**. Izinkan akses saat diminta (Review permissions → pilih akun → Advanced → Go to EMBEGEH → Allow).
    Fungsi ini membuat folder `EMBEGEH` di Drive, database, 6 UD, pelanggan SPPG Sukaraja 3, akun **admin / admin123**, dan jadwal otomatis.
@@ -67,7 +68,7 @@ Template Docs lama tetap dipakai apa adanya. Tag yang dikenali:
 
 ## Struktur data (DB_Utama)
 
-`Users`, `UD`, `Kategori`, `Satuan`, `Barang`, `Pelanggan`, `Transaksi`, `Detail`, `Arsip_Index`, `Rekap`, `Pengaturan`.
+`Users`, `UD`, `Kategori`, `Satuan`, `Barang`, `Pelanggan`, `Transaksi`, `Detail`, `Realisasi`, `RealisasiDetail`, `Arsip_Index`, `Rekap`, `Pengaturan`.
 Semua sel disimpan sebagai teks. **Jangan mengedit sheet secara manual** kecuali benar-benar perlu, dan jangan menghapus file `Arsip_…`.
 
 ## Pengujian (untuk pengembang)

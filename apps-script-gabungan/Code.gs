@@ -13,7 +13,7 @@
 
 var APP = {
   NAMA: 'EMBEGEH',
-  VERSI: '2026-12-19.4',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
+  VERSI: '2026-12-19.5',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
   FOLDER: 'EMBEGEH',          // folder utama di Google Drive
   DB_NAMA: 'DB_Utama',
   MAKS_SESI: 100,             // jumlah perangkat login yang diingat (sesi tidak kedaluwarsa)
@@ -1209,13 +1209,16 @@ function aksiPratinjauRealisasi_(data) {
 
 function aksiDaftarRealisasi_(data) {
   var bulan = String(data.bulan || bulanIni_());
-  var rows = bacaTabel_('Realisasi').filter(function (r) { return String(r.tanggalDis).slice(0, 7) === bulan; });
+  var semua = bulan === 'SEMUA';
+  var rows = bacaTabel_('Realisasi').filter(function (r) { return semua || String(r.tanggalDis).slice(0, 7) === bulan; });
   var ids = {};
   rows.forEach(function (r) { ids[r.id] = []; });
   bacaTabel_('RealisasiDetail').forEach(function (d) { if (ids[d.realId]) ids[d.realId].push(d); });
   var cache = {};
   var hasil = rows.map(function (r) {
     var o = realPublik_(r, ids[r.id]);
+    // Tanda "transaksi berubah" hanya dihitung per bulan (membuka arsip semua bulan terlalu lambat)
+    if (semua) { o.berubah = null; return o; }
     var sekarang = trxSumber_(r.tanggalPo, o.jenis, r.pelangganId, o.jenis === JENIS.KELUAR ? o.udIds : null, cache);
     o.berubah = sidikTrx_(sekarang) !== r.sidik;
     return o;

@@ -185,6 +185,24 @@ const URL = 'http://localhost:' + PORT + '/';
   await page.waitForSelector('[data-list] .empty:text("Belum ada")', { timeout: 5000 }).catch(() => {});
   hasil.push('hapus dari baris: sisa ' + (await page.locator('.list-item').count()) + ' realisasi');
 
+  // Pagination & pencarian realisasi (23 realisasi)
+  for (let i = 1; i <= 23; i++) {
+    api('simpanRealisasi', { tanggalPo: '2026-12-18', tanggalDis: '2026-12-' + String(Math.min(i, 28)).padStart(2, '0'), jenis: 'KELUAR', pelangganId: 'P1', udIds: ['UD1', 'UD2', 'UD3', 'UD4'] }, tok);
+  }
+  await page.goto(URL + '#/beranda');
+  await page.goto(URL + '#/realisasi');
+  await page.waitForSelector('[data-hal-wrap] [data-hal]');
+  hasil.push('PC halaman 1: ' + await page.locator('[data-list] .list-item').count() + ' baris | ' + (await page.textContent('[data-hal-wrap] .muted')));
+  await page.locator('[data-hal-wrap] button', { hasText: 'Berikutnya' }).click();
+  hasil.push('PC halaman 2: ' + await page.locator('[data-list] .list-item').count() + ' baris');
+  await page.fill('[data-cari-real]', 'distribusi 7 desember');
+  hasil.push('cari "distribusi 7 desember": ' + await page.locator('[data-list] .list-item').count() + ' hasil');
+  await page.fill('[data-cari-real]', '');
+  await page.check('[data-semua]');
+  await page.waitForSelector('[data-hal-wrap] [data-hal]');
+  hasil.push('semua bulan: ' + (await page.textContent('[data-hal-wrap] .muted')));
+  await page.screenshot({ path: path.join(OUT, '22-realisasi-halaman.png') });
+
   // ================= HP =================
   const hp = await browser.newContext(Object.assign({}, devices['iPhone 13']));
   const p2 = await hp.newPage();
@@ -214,6 +232,10 @@ const URL = 'http://localhost:' + PORT + '/';
   await p2.locator('.list-item').first().click();
   await p2.waitForSelector('.modal');
   await p2.screenshot({ path: path.join(OUT, '16-detail-hp.png') });
+  await p2.goto(URL + '#/realisasi');
+  await p2.waitForSelector('[data-hal-wrap] [data-hal]');
+  hasil.push('HP realisasi per halaman: ' + await p2.locator('[data-list] .list-item').count());
+  await p2.screenshot({ path: path.join(OUT, '23-realisasi-hp.png') });
   await p2.goto(URL + '#/menu');
   await p2.waitForSelector('.menu-grid');
   await p2.screenshot({ path: path.join(OUT, '17-menu-hp.png') });

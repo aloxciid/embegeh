@@ -6,7 +6,7 @@
   var KUNCI_MASTER = 'embegeh_master';
 
   var App = window.App = {
-    VERSI_SERVER: '2026-12-19.4', // harus sama dengan APP.VERSI di Apps Script
+    VERSI_SERVER: '2026-12-19.5', // harus sama dengan APP.VERSI di Apps Script
     state: {
       token: localStorage.getItem(KUNCI_TOKEN) || '',
       user: null, ud: [], kategori: [], satuan: [], barang: [], pelanggan: [],
@@ -235,6 +235,24 @@
     });
     return h;
   };
+
+  /** Tombol halaman: « ‹ Hal 2 dari 5 › ». Klik memanggil onPilih(nomorHalaman). */
+  App.paginasi = function (wadah, total, hal, perHal, onPilih) {
+    var jml = Math.max(1, Math.ceil(total / perHal));
+    if (jml <= 1) { wadah.innerHTML = ''; return; }
+    var b = function (h, label, mati) {
+      return '<button class="btn sm" data-hal="' + h + '"' + (mati ? ' disabled' : '') + '>' + label + '</button>';
+    };
+    wadah.innerHTML = '<div class="row wrap" style="justify-content:center;gap:6px;padding:12px">' +
+      b(1, '«', hal === 1) + b(hal - 1, '‹ Sebelumnya', hal === 1) +
+      '<span class="small muted" style="padding:0 6px">Hal ' + hal + ' dari ' + jml + ' · ' + total + ' data</span>' +
+      b(hal + 1, 'Berikutnya ›', hal === jml) + b(jml, '»', hal === jml) + '</div>';
+    wadah.onclick = function (e) {
+      var t = e.target.closest('[data-hal]');
+      if (t && !t.disabled) onPilih(Number(t.getAttribute('data-hal')));
+    };
+  };
+  App.perHalaman = function () { return window.innerWidth > 900 ? 20 : 10; };
 
   App.udAktif = function () { return App.state.ud.filter(function (u) { return u.aktif; }); };
 

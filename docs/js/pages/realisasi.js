@@ -6,6 +6,9 @@
   var App = window.App;
   var esc = App.esc;
   var bulan = '';
+  var semuaBulan = false;
+  var kata = '';
+  var hal = 1;
   var data = [];
   var cachePdf = {}; // id → PDF yang sudah diambil (supaya Bagikan langsung jalan)
 
@@ -14,11 +17,20 @@
     render: function (el) {
       if (!bulan) bulan = App.state.bulanIni || App.hariIniLokal().slice(0, 7);
       el.innerHTML =
-        '<div class="row wrap mb"><input class="in" style="max-width:200px" type="month" data-bulan value="' + esc(bulan) + '">' +
+        '<div class="row wrap mb"><input class="in" style="max-width:200px" type="month" data-bulan value="' + esc(bulan) + '"' + (semuaBulan ? ' disabled' : '') + '>' +
+        '<label class="row small" style="gap:6px"><input type="checkbox" data-semua' + (semuaBulan ? ' checked' : '') + '> Semua bulan</label>' +
         '<div class="grow"></div><button class="btn pri" data-baru>＋ Realisasi baru</button></div>' +
+        '<input class="in mb" data-cari-real placeholder="🔍 Cari: tanggal (PO 26), nama file, pelanggan, UD, barang…" value="' + esc(kata) + '">' +
         '<p class="hint" style="margin-top:0">Realisasi diambil otomatis dari transaksi pada <b>tanggal PO</b>. Setelah disimpan langsung menjadi PDF di Google Drive dan tidak bisa diubah. Untuk mengubah: hapus lalu buat baru. Bulan mengikuti tanggal distribusi.</p>' +
-        '<div class="card" style="padding:0" data-list></div>';
-      el.querySelector('[data-bulan]').onchange = function (e) { bulan = e.target.value; muat(el); };
+        '<div class="card" style="padding:0"><div data-list></div><div data-hal-wrap></div></div>';
+      el.querySelector('[data-bulan]').onchange = function (e) { bulan = e.target.value; hal = 1; muat(el); };
+      el.querySelector('[data-semua]').onchange = function (e) {
+        semuaBulan = e.target.checked;
+        el.querySelector('[data-bulan]').disabled = semuaBulan;
+        hal = 1;
+        muat(el);
+      };
+      el.querySelector('[data-cari-real]').oninput = function (e) { kata = e.target.value; hal = 1; tampil(el); };
       el.querySelector('[data-baru]').onclick = function () { formBaru(el); };
       el.querySelector('[data-list]').addEventListener('click', function (e) {
         var r = e.target.closest('[data-id]');
@@ -38,10 +50,35 @@
   function muat(el) {
     var list = el.querySelector('[data-list]');
     list.innerHTML = '<div class="empty"><div class="spinner" style="margin:0 auto"></div></div>';
-    App.api('daftarRealisasi', { bulan: bulan }).then(function (d) {
+    el.querySelector('[data-hal-wrap]').innerHTML = '';
+    App.api('daftarRealisasi', { bulan: semuaBulan ? 'SEMUA' : bulan }).then(function (d) {
       data = d.realisasi;
-      if (!data.length) { list.innerHTML = '<div class="empty">Belum ada realisasi di bulan ini.</div>'; return; }
-      list.innerHTML = data.map(function (r) {
+      tampil(el);
+    }).catch(function (e) { list.innerHTML = '<div class="alert red" style="margin:12px">' + esc(e.message) + '</div>'; });
+  }
+
+  function cocok(r) {
+    var k = kata.trim().toLowerCase();
+    if (!k) return true;
+    var pel = App.pelanggan(r.pelangganId);
+    var teks = [r.judul, r.namaFile, r.catatan, r.jenis === 'MASUK' ? 'masuk' : 'keluar', pel ? pel.nama : '',
+      App.tglPanjang(r.tanggalPo), App.tglPanjang(r.tanggalDis)]
+      .concat(r.udIds.map(App.namaUd)).concat(r.items.map(function (i) { return i.nama; })).join(' ').toLowerCase();
+    return k.split(/\s+/).every(function (x) { return teks.indexOf(x) !== -1; });
+  }
+
+  function tampil(el) {
+    var list = el.querySelector('[data-list]');
+    var daftar = data.filter(cocok);
+    var perHal = App.perHalaman();
+    var jmlHal = Math.max(1, Math.ceil(daftar.length / perHal));
+    if (hal > jmlHal) hal = jmlHal;
+    if (!daftar.length) {
+      list.innerHTML = '<div class="empty">' + (data.length ? 'Tidak ada realisasi yang cocok dengan pencarian.' : semuaBulan ? 'Belum ada realisasi.' : 'Belum ada realisasi di bulan ini.') + '</div>';
+      el.querySelector('[data-hal-wrap]').innerHTML = '';
+      return;
+    }
+    list.innerHTML = daftar.slice((hal - 1) * perHal, hal * perHal).map(function (r) {
         var pel = App.pelanggan(r.pelangganId);
         var keluar = r.jenis !== 'MASUK';
         return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="grow"><div class="judul">' + esc(r.judul) + ' ' +
@@ -55,7 +92,11 @@
           '<button class="btn sm red" data-hapus-baris>🗑 Hapus</button></div></div>' +
           '<div class="right nowrap"><b>' + App.rp(r.total) + '</b></div></div>';
       }).join('');
-    }).catch(function (e) { list.innerHTML = '<div class="alert red" style="margin:12px">' + esc(e.message) + '</div>'; });
+    App.paginasi(el.querySelector('[data-hal-wrap]'), daftar.length, hal, perHal, function (h) {
+      hal = h;
+      tampil(el);
+      el.querySelector('[data-list]').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   }
 
   /** Gabungkan barang yang sama (UD, barang, satuan, harga) — sama dengan server. */

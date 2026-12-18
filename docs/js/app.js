@@ -54,6 +54,8 @@
       var aktif = a.getAttribute('data-r') === r || (r !== 'menu' && a.getAttribute('data-r') === 'menu' && NAV_HP.indexOf(r) === -1 && a.closest('#bottomnav'));
       a.classList.toggle('aktif', !!aktif);
     });
+    // tutup jendela (modal) yang masih terbuka dari halaman sebelumnya
+    document.querySelectorAll('.modal-bg').forEach(function (m) { m.remove(); });
     var wadah = document.getElementById('page');
     wadah.innerHTML = '';
     var el = document.createElement('div');

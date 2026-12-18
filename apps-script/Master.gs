@@ -35,6 +35,7 @@ function aksiBootstrap_(data, user) {
     pelanggan: bacaTabel_('Pelanggan').map(pelangganPublik_),
     nota: pengaturanNota_(p),
     versiServer: APP.VERSI,
+    skemaBeda: skemaBeda_(),
     bulanBelumDitutup: bulanBelumDitutup_(),
     bulanIni: bulanIni_(),
     hariIni: hariIni_(),

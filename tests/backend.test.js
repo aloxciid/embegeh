@@ -359,6 +359,38 @@ cek('trigger tutupBulanOtomatis di bulan berikutnya', () => {
 });
 
 // =====================================================================
+// DATABASE DARI VERSI LAMA: kolom dipindah otomatis oleh setup
+const m3 = muat({ sekarang: '2026-12-18T10:00:00+08:00' });
+cek('setup memperbarui struktur sheet versi lama tanpa kehilangan data', () => {
+  m3.ctx.setup();
+  const ss = m3.ctx.dbUtama_();
+  const sh = ss.getSheetByName('UD');
+  // tiru sheet UD versi lama (ada prefixNota & noNotaBerikut, tanpa logoId)
+  const lamaHeader = ['id', 'nama', 'kode', 'baris1', 'baris2', 'desainNota', 'templateId', 'jamMulai', 'jamSelesai',
+    'prefixNota', 'noNotaBerikut', 'prefixInv', 'noInvBerikut', 'digitInv', 'tenggatHari', 'urut', 'aktif'];
+  sh.data = [lamaHeader, ['UD1', 'UD. NAJIYAH', 'NAJIYAH', 'b1', 'b2', 'NAJIYAH', 'tpl', '09:00', '14:00', 'NT-', '189', '', '345678', '6', '2', '1', 'TRUE']];
+  const tok = ok(m3.api('login', { username: 'admin', password: 'admin123' })).token;
+  m3.gas.cacheData && Object.keys(m3.gas.cacheData).filter((k) => k.startsWith('skemaOk')).forEach((k) => delete m3.gas.cacheData[k]);
+  assert.deepStrictEqual(ok(m3.api('bootstrap', {}, tok)).skemaBeda, ['UD'], 'aplikasi tahu struktur lama');
+  m3.ctx.setup();
+  const ud = m3.ctx.bacaTabel_('UD')[0];
+  assert.strictEqual(ud.noInvBerikut, '345678', 'nomor INV tetap di kolom yang benar');
+  assert.strictEqual(ud.jamSelesai, '14:00');
+  assert.strictEqual(ud.prefixInv, '');
+  assert.strictEqual(ud.logoId, '');
+  assert.strictEqual(JSON.stringify(sh.data[0].slice(0, m3.ctx.SKEMA.UD.length)), JSON.stringify(m3.ctx.SKEMA.UD));
+  assert.strictEqual(ok(m3.api('bootstrap', {}, tok)).skemaBeda.length, 0);
+});
+
+cek('menghapus semua baris data tetap bisa walau sheet tanpa baris cadangan', () => {
+  const sh = m3.ctx.dbUtama_().getSheetByName('Kategori');
+  m3.ctx.tambahBaris_('Kategori', [{ id: 'K1', nama: 'A' }, { id: 'K2', nama: 'B' }]);
+  sh.maxRows = sh.getLastRow(); // tidak ada baris kosong tersisa
+  m3.ctx.hapusBaris_('Kategori', [2, 3]);
+  assert.strictEqual(m3.ctx.bacaTabel_('Kategori').length, 0);
+});
+
+// =====================================================================
 // MIGRASI dari spreadsheet lama tiruan
 const m2 = muat({ sekarang: '2026-12-18T10:00:00+08:00' });
 cek('migrasi data lama', () => {

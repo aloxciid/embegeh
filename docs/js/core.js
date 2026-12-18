@@ -6,7 +6,7 @@
   var KUNCI_MASTER = 'embegeh_master';
 
   var App = window.App = {
-    VERSI_SERVER: '2026-12-19.2', // harus sama dengan APP.VERSI di Apps Script
+    VERSI_SERVER: '2026-12-19.3', // harus sama dengan APP.VERSI di Apps Script
     state: {
       token: localStorage.getItem(KUNCI_TOKEN) || '',
       user: null, ud: [], kategori: [], satuan: [], barang: [], pelanggan: [],
@@ -43,7 +43,7 @@
   // ---------- Master data (disimpan di browser supaya cepat) ----------
   App.terapkanMaster = function (d) {
     var s = App.state;
-    ['user', 'ud', 'kategori', 'satuan', 'barang', 'pelanggan', 'nota', 'versiServer', 'bulanIni', 'hariIni', 'bulanBelumDitutup'].forEach(function (k) {
+    ['user', 'ud', 'kategori', 'satuan', 'barang', 'pelanggan', 'nota', 'versiServer', 'skemaBeda', 'bulanIni', 'hariIni', 'bulanBelumDitutup'].forEach(function (k) {
       if (d[k] !== undefined) s[k] = d[k];
     });
     try {
@@ -75,6 +75,12 @@
     var el = document.getElementById('versi-alert');
     if (!el) return;
     var v = App.state.versiServer;
+    var beda = App.state.skemaBeda || [];
+    if ((!v || v === App.VERSI_SERVER) && beda.length) {
+      el.innerHTML = '<div class="alert red">⚠ <b>Struktur database perlu diperbarui</b> (sheet: ' + App.esc(beda.join(', ')) +
+        '). Buka Apps Script, pilih fungsi <b>setup</b>, lalu klik <b>▶ Run</b>. Data yang ada tidak hilang. Setelah itu tekan ⟳.</div>';
+      return;
+    }
     if (!v || v === App.VERSI_SERVER) { el.innerHTML = ''; return; }
     el.innerHTML = '<div class="alert red">⚠ <b>Apps Script (server) belum diperbarui.</b> Versi server: <b>' + App.esc(v) +
       '</b>, versi aplikasi: <b>' + App.esc(App.VERSI_SERVER) + '</b>. Salin ulang <b>Code.gs</b> dari folder apps-script-gabungan di GitHub, simpan, lalu ' +

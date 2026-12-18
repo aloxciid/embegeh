@@ -13,7 +13,7 @@
 
 var APP = {
   NAMA: 'EMBEGEH',
-  VERSI: '2026-12-19.2',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
+  VERSI: '2026-12-19.3',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
   FOLDER: 'EMBEGEH',          // folder utama di Google Drive
   DB_NAMA: 'DB_Utama',
   MAKS_SESI: 100,             // jumlah perangkat login yang diingat (sesi tidak kedaluwarsa)
@@ -196,6 +196,8 @@ function hapusBaris_(nama, rows, ss) {
   if (!rows || !rows.length) return;
   ss = ss || dbUtama_();
   var sh = ss.getSheetByName(nama);
+  // Google Sheets menolak menghapus SEMUA baris tak-beku: pastikan ada baris cadangan
+  if (sh.getMaxRows() - rows.length < 2) sh.insertRowsAfter(sh.getMaxRows(), 5);
   var urut = rows.slice().sort(function (a, b) { return b - a; });
   var i = 0;
   while (i < urut.length) {
@@ -222,16 +224,59 @@ function tulisUlangTabel_(nama, objs, ss) {
   }
 }
 
-/** Buat sheet dengan header bila belum ada. */
+/**
+ * Buat sheet dengan header bila belum ada.
+ * Bila sheet dibuat oleh versi lama (urutan/nama kolom berbeda), data dipindahkan
+ * otomatis ke urutan kolom baru berdasarkan NAMA kolom, tanpa kehilangan data.
+ */
 function siapkanSheet_(ss, nama) {
   var sh = ss.getSheetByName(nama);
   if (!sh) sh = ss.insertSheet(nama);
   var kolom = SKEMA[nama];
+  var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  if (lastRow >= 2 && lastCol >= 1) {
+    var lama = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (x) { return String(x); });
+    if (!headerSama_(lama, kolom) && lama.some(function (x) { return x; })) {
+      var data = sh.getRange(2, 1, lastRow - 1, lastCol).getValues();
+      var posisi = kolom.map(function (k) { return lama.indexOf(k); });
+      var baru = data.map(function (r) {
+        return posisi.map(function (p, i) { return p === -1 ? '' : String(normalNilai_(r[p], kolom[i])); });
+      });
+      sh.getRange(1, 1, lastRow, lastCol).clearContent();
+      sh.getRange(2, 1, baru.length, kolom.length).setNumberFormat('@').setValues(baru);
+      console.log('Struktur sheet ' + nama + ' diperbarui ke versi baru (' + baru.length + ' baris).');
+    }
+  }
   var header = sh.getRange(1, 1, 1, kolom.length);
   header.setValues([kolom]).setFontWeight('bold').setBackground('#e8eef7');
   sh.setFrozenRows(1);
   sh.getRange(1, 1, sh.getMaxRows(), kolom.length).setNumberFormat('@');
   return sh;
+}
+
+function headerSama_(lama, kolom) {
+  for (var i = 0; i < Math.max(lama.length, kolom.length); i++) {
+    if ((lama[i] || '') !== (kolom[i] || '')) return false;
+  }
+  return true;
+}
+
+/** Daftar sheet di DB utama yang strukturnya belum sesuai versi ini (perlu menjalankan setup). */
+function skemaBeda_() {
+  var cache = CacheService.getScriptCache();
+  var kunci = 'skemaOk_' + APP.VERSI;
+  if (cache.get(kunci)) return [];
+  var ss = dbUtama_();
+  var beda = [];
+  Object.keys(SKEMA).forEach(function (nama) {
+    var sh = ss.getSheetByName(nama);
+    if (!sh) { beda.push(nama); return; }
+    var lastCol = Math.max(sh.getLastColumn(), 1);
+    var lama = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (x) { return String(x); });
+    if (!headerSama_(lama, SKEMA[nama])) beda.push(nama);
+  });
+  if (!beda.length) cache.put(kunci, '1', 21600);
+  return beda;
 }
 
 // ---------- Pengaturan (key-value) ----------
@@ -623,6 +668,7 @@ function aksiBootstrap_(data, user) {
     pelanggan: bacaTabel_('Pelanggan').map(pelangganPublik_),
     nota: pengaturanNota_(p),
     versiServer: APP.VERSI,
+    skemaBeda: skemaBeda_(),
     bulanBelumDitutup: bulanBelumDitutup_(),
     bulanIni: bulanIni_(),
     hariIni: hariIni_(),

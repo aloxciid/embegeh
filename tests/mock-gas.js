@@ -61,7 +61,10 @@ function buatGas(opsi) {
     getLastColumn() { return Math.max(0, ...this.data.map((r) => r.length)); }
     getMaxRows() { return this.maxRows; }
     insertRowsAfter(after, n) { this.maxRows += n; }
-    deleteRows(start, n) { this.data.splice(start - 1, n); this.maxRows -= n; }
+    deleteRows(start, n) {
+      if (this.maxRows - n < 2) throw new Error('Sorry, it is not possible to delete all non-frozen rows.');
+      this.data.splice(start - 1, n); this.maxRows -= n;
+    }
     setFrozenRows() {}
   }
   class SS {

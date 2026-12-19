@@ -97,10 +97,13 @@
     }
 
     function itemRowHtml(it, idx) {
-      var cls = 'item-row' + (!adaHarga ? ' no-harga' : (pilihUd ? '' : ' no-ud'));
+      var pindah = edit && keluar && it.udId && it.udId !== f.udId;
+      var cls = 'item-row' + (!adaHarga ? ' no-harga' : (pilihUd ? '' : ' no-ud')) + (pindah ? ' pindah' : '');
       var h = '<div class="' + cls + '" data-idx="' + idx + '">';
       var b = App.barang(it.barangId);
-      h += '<div class="nm">' + esc(it.nama) + (b ? '<div class="hint">Stok: ' + App.qty(b.stok) + ' ' + esc(App.namaSatuan(b.satuanId)) + '</div>' : '<div class="hint">tidak terhubung ke master</div>') + '</div>';
+      var label = pindah ? '<div class="lbl-pindah">→ pindah ke ' + esc(App.namaUd(it.udId)) + '</div>'
+        : (keluar && pilihUd && !it.udId ? '<div class="lbl-pindah">⚠ Tanpa UD</div>' : '');
+      h += '<div class="nm">' + esc(it.nama) + (b ? '<div class="hint">Stok: ' + App.qty(b.stok) + ' ' + esc(App.namaSatuan(b.satuanId)) + '</div>' : '<div class="hint">tidak terhubung ke master</div>') + label + '</div>';
       h += '<div><span class="lbl-m">' + (jenis === 'OPNAME' ? 'Selisih (+/−)' : 'Jumlah') + '</span><input class="in sm" inputmode="decimal" data-i="qty" value="' + esc(it.qty === '' ? '' : App.qty(it.qty)) + '"></div>';
       h += '<div><span class="lbl-m">Satuan</span><input class="in sm" data-i="satuan" value="' + esc(it.satuan) + '"></div>';
       if (adaHarga) {
@@ -124,26 +127,34 @@
 
     function itemsHtml() {
       if (!f.items.length) return '<div class="empty">Belum ada barang. Cari barang di atas untuk menambahkan.</div>';
+      // Urutan barang SELALU tetap (tidak disusun ulang saat UD diganti) supaya tidak salah ketuk.
+      // Pembagian per UD ditampilkan sebagai ringkasan di bawah daftar.
       if (pilihUd) {
-        var grup = {}, urut = [];
-        f.items.forEach(function (it, i) {
-          var k = it.udId || '';
-          if (!grup[k]) { grup[k] = []; urut.push(k); }
-          grup[k].push(i);
-        });
-        return urut.map(function (k) {
-          var tot = grup[k].reduce(function (a, i) { return a + subtotal(f.items[i]); }, 0);
-          var udK = App.ud(k);
-          var manual = keluar && !edit && udK && udK.notaMode === 'MANUAL';
-          return '<div class="ud-group"><div class="ud-head"><span>' + (k ? esc(App.namaUd(k)) : '<span style="color:var(--amber)">⚠ Tanpa UD <span class="small" style="font-weight:500">(bisa dipilih nanti lewat Edit di Riwayat)</span></span>') +
-            '</span><span>' + App.rp(tot) + '</span></div>' +
-            (manual ? '<div class="row" style="padding:8px 12px;background:#fffdf5;border-top:1px solid #f0f2f4"><label class="f" style="margin:0;white-space:nowrap">No. nota</label>' +
-              '<input class="in sm" style="max-width:200px" data-nota-manual="' + esc(k) + '" value="' + esc((f.notaManual || {})[k] || '') + '" placeholder="isi nomor nota"></div>' : '') +
-            headRow() +
-            grup[k].map(function (i) { return itemRowHtml(f.items[i], i); }).join('') + '</div>';
-        }).join('');
+        return '<div class="ud-group">' + headRow() + f.items.map(itemRowHtml).join('') + '</div><div data-ringkas>' + ringkasHtml() + '</div>';
       }
       return '<div class="ud-group">' + headRow() + f.items.map(itemRowHtml).join('') + '</div>';
+    }
+
+    function ringkasHtml() {
+      if (!pilihUd || !f.items.length) return '';
+      var grup = {}, urut = [];
+      f.items.forEach(function (it) {
+        var k = it.udId || '';
+        if (!grup[k]) { grup[k] = { n: 0, tot: 0 }; urut.push(k); }
+        grup[k].n++;
+        grup[k].tot += subtotal(it);
+      });
+      var judul = edit ? 'Setelah disimpan' : 'Per UD (dibuat ' + urut.length + ' transaksi)';
+      return '<div class="ud-group"><div class="ud-head"><span>' + judul + '</span><span></span></div>' + urut.map(function (k) {
+        var udK = App.ud(k);
+        var manual = keluar && !edit && udK && udK.notaMode === 'MANUAL';
+        var ket = !k ? '<span style="color:var(--amber)">⚠ Tanpa UD</span> <span class="small muted">(pilih nanti lewat Edit di Riwayat)</span>'
+          : '<b>' + esc(App.namaUd(k)) + '</b>' + (edit ? (k === f.udId ? ' <span class="small muted">(transaksi ini)</span>' : ' <span class="badge amber">menerima barang pindahan</span>') : '');
+        return '<div class="row wrap" style="padding:8px 12px;border-top:1px solid #f0f2f4;gap:8px">' +
+          '<div class="grow">' + ket + ' <span class="small muted">· ' + grup[k].n + ' barang</span></div>' +
+          (manual ? '<label class="small" style="white-space:nowrap">No. nota</label><input class="in sm" style="max-width:160px" data-nota-manual="' + esc(k) + '" value="' + esc((f.notaManual || {})[k] || '') + '" placeholder="isi nomor nota">' : '') +
+          '<b class="nowrap">' + App.rp(grup[k].tot) + '</b></div>';
+      }).join('') + '</div>';
     }
 
     function totalHtml() {
@@ -268,13 +279,8 @@
         if (subEl) subEl.textContent = App.rp(subtotal(it));
         el.querySelector('[data-total]').innerHTML = totalHtml();
         // perbarui subtotal grup UD
-        if (pilihUd) {
-          var grupEl = e.target.closest('.ud-group');
-          if (grupEl) {
-            var tot = f.items.filter(function (x) { return (x.udId || '') === (it.udId || ''); }).reduce(function (a, x) { return a + subtotal(x); }, 0);
-            grupEl.querySelector('.ud-head span:last-child').textContent = App.rp(tot);
-          }
-        }
+        var rk2 = el.querySelector('[data-ringkas]');
+        if (rk2 && !rk2.contains(document.activeElement)) rk2.innerHTML = ringkasHtml();
       } else if (key === 'satuan') {
         it.satuan = e.target.value;
       }
@@ -283,10 +289,17 @@
 
     el.addEventListener('change', function (e) {
       if (e.target.getAttribute('data-i') === 'udId') {
-        var idx = Number(e.target.closest('[data-idx]').getAttribute('data-idx'));
+        var baris = e.target.closest('[data-idx]');
+        var idx = Number(baris.getAttribute('data-idx'));
         f.items[idx].udId = e.target.value;
         simpanDraft();
-        renderItems();
+        // perbarui baris ini saja (posisi semua baris tetap)
+        var tmp = document.createElement('div');
+        tmp.innerHTML = itemRowHtml(f.items[idx], idx);
+        baris.replaceWith(tmp.firstChild);
+        var rk = el.querySelector('[data-ringkas]');
+        if (rk) rk.innerHTML = ringkasHtml();
+        el.querySelector('[data-total]').innerHTML = totalHtml();
       }
     });
 
@@ -344,6 +357,19 @@
     function simpan() {
       var err = validasi();
       if (err) { App.toast(err, 'err'); return; }
+      var dipindah = edit && keluar ? f.items.filter(function (it) { return it.udId && it.udId !== f.udId; }) : [];
+      if (!dipindah.length) return kirim();
+      var semua = dipindah.length === f.items.length;
+      App.konfirmasi('Pindahkan ' + dipindah.length + ' barang?',
+        'Periksa sebelum menyimpan:<ul style="margin:8px 0;padding-left:18px">' + dipindah.map(function (it) {
+          return '<li><b>' + esc(it.nama) + '</b> ' + esc(App.qty(it.qty) + ' ' + it.satuan) + ' → <b>' + esc(App.namaUd(it.udId)) + '</b></li>';
+        }).join('') + '</ul>Barang masuk ke transaksi UD tujuan di tanggal yang sama (atau dibuat transaksi baru).' +
+        (semua ? ' <b>Transaksi ini akan terhapus</b> karena semua barangnya dipindah.' : ''), 'Ya, pindahkan').then(function (ya) {
+        if (ya) kirim();
+      });
+    }
+
+    function kirim() {
       var data = {
         jenis: jenis, tanggal: f.tanggal, catatan: f.catatan, pelangganId: f.pelangganId || '',
         tenggat: f.tenggat || '',

@@ -194,6 +194,8 @@ table.t tr.klik:hover td { background: #f8fafb; }
 .ud-group .ud-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #f6f8f9; font-weight: 700; font-size: 14px; }
 .item-row { display: grid; grid-template-columns: minmax(0, 2.4fr) 90px 70px 120px 120px 150px 38px; gap: 8px; align-items: center; padding: 8px 12px; border-top: 1px solid #f0f2f4; }
 .item-row .nm { font-weight: 600; font-size: 14px; }
+.item-row.pindah { background: #fff8e6; }
+.lbl-pindah { font-size: 12px; font-weight: 700; color: var(--amber); margin-top: 2px; }
 .item-row .sub { font-weight: 600; text-align: right; font-size: 14px; }
 .item-head { font-size: 12px; color: var(--muted); font-weight: 600; border-top: 0; padding-top: 6px; padding-bottom: 0; }
 .item-row.no-ud { grid-template-columns: minmax(0, 2.4fr) 90px 70px 120px 120px 38px; }

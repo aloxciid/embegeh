@@ -428,6 +428,20 @@ cek('realisasi otomatis dari transaksi tanggal PO: centang UD, gabung barang, PD
   const lain = ok(api('daftarRealisasi', { bulan: '2026-09' }, token)).realisasi.filter((x) => x.id !== r.id)[0];
   ok(api('hapusRealisasi', { id: lain.id }, token));
 
+  // barang tanpa UD ikut realisasi: tertulis "Tanpa UD" + keterangan baris kuning
+  const tu = ok(api('simpanTransaksi', { jenis: 'KELUAR', tanggal: '2026-09-26', pelangganId: 'P1', items: [{ nama: 'Cuka Dixie', qty: 5, satuan: 'BTL', harga: 8000 }] }, token)).transaksi[0];
+  const rt = ok(api('simpanRealisasi', { tanggalPo: '2026-09-26', tanggalDis: '2026-09-27', jenis: 'KELUAR', pelangganId: 'P1', udIds: ['UD1', ''] }, token));
+  assert.ok(rt.realisasi.items.some((i) => i.nama === 'Cuka Dixie' && i.udId === ''), 'barang tanpa UD ikut bila dicentang');
+  const logTu = JSON.parse(Buffer.from(rt.pdf.base64, 'base64').toString().slice('%PDF-mock '.length));
+  const tblTu = logTu.find((x) => x[0] === 'appendTable' && x[1].includes('NAMA BARANG'));
+  assert.ok(tblTu[1].includes('Tanpa UD'), 'kolom UD tertulis Tanpa UD');
+  assert.ok(logTu.some((x) => x[0] === 'appendParagraph' && String(x[1]).includes('Baris kuning')), 'ada keterangan baris kuning');
+  const tanpaCentang = ok(api('simpanRealisasi', { tanggalPo: '2026-09-26', tanggalDis: '2026-09-27', jenis: 'KELUAR', pelangganId: 'P1', udIds: ['UD1'] }, token));
+  assert.ok(!tanpaCentang.realisasi.items.some((i) => i.nama === 'Cuka Dixie'), 'tidak ikut bila tidak dicentang');
+  ok(api('hapusRealisasi', { id: rt.realisasi.id }, token));
+  ok(api('hapusRealisasi', { id: tanpaCentang.realisasi.id }, token));
+  ok(api('hapusTransaksi', { id: tu.id, bulan: '2026-09' }, token));
+
   // realisasi barang masuk: tanpa UD
   const m = ok(api('simpanRealisasi', { tanggalPo: '2026-09-26', tanggalDis: '2026-09-27', jenis: 'MASUK' }, token));
   assert.strictEqual(m.realisasi.namaFile, 'Realisasi_PO26DIS27_09_26_MASUK');

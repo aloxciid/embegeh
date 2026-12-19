@@ -13,7 +13,7 @@
 
 var APP = {
   NAMA: 'EMBEGEH',
-  VERSI: '2026-12-19.8',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
+  VERSI: '2026-12-19.9',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
   FOLDER: 'EMBEGEH',          // folder utama di Google Drive
   DB_NAMA: 'DB_Utama',
   MAKS_SESI: 100,             // jumlah perangkat login yang diingat (sesi tidak kedaluwarsa)
@@ -1420,10 +1420,12 @@ function eksporRealisasi_(lama) {
 function susunDokRealisasi_(body, r, nama) {
   var A = DocumentApp.Attribute;
   var H = DocumentApp.HorizontalAlignment;
-  var BIRU = '#a4c2f4', GARIS = '#c9d3df', ABU = '#f3f6fa';
+  var BIRU = '#a4c2f4', GARIS = '#c9d3df', ABU = '#f3f6fa', KUNING = '#fff2cc';
   var pel = bacaTabel_('Pelanggan').filter(function (p) { return p.id === r.pelangganId; })[0] || {};
   var udNama = {};
   bacaTabel_('UD').forEach(function (u) { udNama[u.id] = u.nama; });
+  var namaUd = function (id) { return id ? (udNama[id] || id) : 'Tanpa UD'; };
+  var adaTanpaUd = r.items.some(function (it) { return !it.udId; });
 
   body.setPageWidth(595.28).setPageHeight(841.89); // A4
   body.setMarginTop(36).setMarginBottom(36).setMarginLeft(36).setMarginRight(36);
@@ -1464,7 +1466,7 @@ function susunDokRealisasi_(body, r, nama) {
   var head = ['NO', 'NAMA BARANG', 'JMLH/QTY', 'SATUAN', 'HARGA BM/KG', 'JUMLAH', 'UD'];
   var isi = [head];
   r.items.forEach(function (it, k) {
-    isi.push([String(k + 1), it.nama, fmtQty_(it.qty), it.satuan, rpInv_(it.harga), rpInv_(it.subtotal), udNama[it.udId] || it.udId || '-']);
+    isi.push([String(k + 1), it.nama, fmtQty_(it.qty), it.satuan, rpInv_(it.harga), rpInv_(it.subtotal), namaUd(it.udId)]);
   });
   isi.push(['', 'TOTAL', fmtQty_(r.totalQty), '', '', rpInv_(r.total), '']);
   var tbl = body.appendTable(isi);
@@ -1477,8 +1479,10 @@ function susunDokRealisasi_(body, r, nama) {
     for (var k = 0; k < head.length; k++) {
       var cell = row.getCell(k);
       cell.setPaddingTop(2).setPaddingBottom(2).setPaddingLeft(4).setPaddingRight(4);
+      var tanpaUd = b > 0 && !akhir && !r.items[b - 1].udId;
       if (b === 0) cell.setBackgroundColor(BIRU);
       else if (akhir) cell.setBackgroundColor(ABU);
+      else if (tanpaUd) cell.setBackgroundColor(KUNING); // barang tanpa UD: kuning supaya mudah terlihat
       else if (b % 2 === 0) cell.setBackgroundColor('#fafbfd');
       gaya(cell.getChild(0).asParagraph(), b === 0 ? 8 : 8.5, b === 0 || akhir);
       cell.getChild(0).asParagraph().setAlignment(b === 0 || k === 6 ? H.CENTER : kanan[k] ? H.RIGHT : H.LEFT);
@@ -1494,7 +1498,7 @@ function susunDokRealisasi_(body, r, nama) {
   });
   gaya(body.appendParagraph('Rekap per UD'), 10, true, '#1f3864').setSpacingBefore(14).setSpacingAfter(4);
   var rekap = [['UD', 'JUMLAH BARANG', 'TOTAL']];
-  urut.forEach(function (u) { rekap.push([udNama[u] || u, String(per[u].n), rpInv_(per[u].tot)]); });
+  urut.forEach(function (u) { rekap.push([namaUd(u), String(per[u].n), rpInv_(per[u].tot)]); });
   rekap.push(['TOTAL', String(r.items.length), rpInv_(r.total)]);
   var tr = body.appendTable(rekap);
   tr.setBorderColor(GARIS).setBorderWidth(0.5);
@@ -1505,11 +1509,16 @@ function susunDokRealisasi_(body, r, nama) {
       var c2 = tr.getRow(x).getCell(y);
       c2.setPaddingTop(2).setPaddingBottom(2).setPaddingLeft(4).setPaddingRight(4);
       if (x === 0) c2.setBackgroundColor(BIRU); else if (akhir2) c2.setBackgroundColor(ABU);
+      else if (!urut[x - 1]) c2.setBackgroundColor(KUNING);
       gaya(c2.getChild(0).asParagraph(), x === 0 ? 8 : 8.5, x === 0 || akhir2);
       c2.getChild(0).asParagraph().setAlignment(x === 0 ? H.CENTER : y === 0 ? H.LEFT : H.RIGHT);
     }
   }
 
+  if (adaTanpaUd) {
+    var ket = gaya(body.appendParagraph('■ Baris kuning = barang yang belum punya UD. Pilih UD-nya lewat Riwayat → Edit.'), 8, false, '#7a5313');
+    ket.setSpacingBefore(8);
+  }
   if (r.catatan) gaya(body.appendParagraph('Catatan: ' + r.catatan), 9, false).setSpacingBefore(12);
   gaya(body.appendParagraph('Dicetak ' + Utilities.formatDate(new Date(), tz_(), 'dd/MM/yyyy HH:mm')), 7.5, false, '#888888')
     .setSpacingBefore(16).setAlignment(H.RIGHT);

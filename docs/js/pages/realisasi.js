@@ -170,7 +170,7 @@
         urut.sort(function (a, b) { return (App.ud(a) || {}).urut - (App.ud(b) || {}).urut; });
         udW.innerHTML = '<label class="f">UD yang dimasukkan</label><div class="grid c3 mb">' + urut.map(function (u) {
           var on = f.udIds.indexOf(u) !== -1;
-          return '<label class="card row" style="margin:0;padding:10px;cursor:pointer;box-shadow:none;border:1px solid ' + (on ? 'var(--pri)' : 'var(--line)') + '">' +
+          return '<label class="card row" style="margin:0;padding:10px;cursor:pointer;box-shadow:none;border:1px solid ' + (on ? 'var(--pri)' : 'var(--line)') + (u ? '' : ';background:#fff2cc') + '">' +
             '<input type="checkbox" data-ud-id="' + esc(u) + '"' + (on ? ' checked' : '') + '>' +
             '<div class="grow"><b>' + esc(namaUdPendek(u)) + '</b><div class="small muted">' + perUd[u].trx + ' transaksi · ' + App.rp(perUd[u].tot) + '</div></div></label>';
         }).join('') + '</div>';
@@ -188,7 +188,7 @@
       var h = '<label class="f">Pratinjau (' + baris.length + ' baris, barang yang sama digabung)</label><div class="tbl-wrap"><table class="t"><tr><th>Barang</th><th class="right">Qty</th><th>Satuan</th><th class="right">Harga</th><th class="right">Jumlah</th>' + (keluar ? '<th>UD</th>' : '') + '</tr>';
       baris.forEach(function (b) {
         tot += b.subtotal;
-        h += '<tr><td>' + esc(b.nama) + '</td><td class="right">' + App.qty(b.qty) + '</td><td>' + esc(b.satuan) + '</td><td class="right nowrap">' + App.rp(b.harga) +
+        h += '<tr' + (keluar && !b.udId ? ' style="background:#fff2cc"' : '') + '><td>' + esc(b.nama) + '</td><td class="right">' + App.qty(b.qty) + '</td><td>' + esc(b.satuan) + '</td><td class="right nowrap">' + App.rp(b.harga) +
           '</td><td class="right nowrap">' + App.rp(b.subtotal) + '</td>' + (keluar ? '<td class="small nowrap">' + esc(namaUdPendek(b.udId)) + '</td>' : '') + '</tr>';
       });
       h += '<tr><td colspan="4" class="right"><b>Total</b></td><td class="right nowrap"><b>' + App.rp(tot) + '</b></td>' + (keluar ? '<td></td>' : '') + '</tr></table></div>';
@@ -203,7 +203,7 @@
         return;
       }
       var u = e.target.getAttribute('data-ud-id');
-      if (u) {
+      if (u !== null) { // "" = Tanpa UD, juga bisa dicentang/dihapus centangnya
         f.udIds = f.udIds.filter(function (x) { return x !== u; });
         if (e.target.checked) f.udIds.push(u);
         tampil();

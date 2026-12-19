@@ -89,7 +89,8 @@
         ? 'INV ' + (t.noInv || '-') + (t.noNota ? ' · ' + t.noNota : '') + (pel ? ' · ' + pel.nama : '')
         : (t.catatan || '');
       h += '<div class="list-item" data-id="' + esc(t.id) + '"><div class="grow"><div class="judul">' + esc(judul) +
-        ' <span class="badge ' + (t.jenis === 'KELUAR' ? 'pri' : t.jenis === 'MASUK' ? 'blue' : 'amber') + '">' + LABEL_JENIS[t.jenis] + '</span></div>' +
+        ' <span class="badge ' + (t.jenis === 'KELUAR' ? 'pri' : t.jenis === 'MASUK' ? 'blue' : 'amber') + '">' + LABEL_JENIS[t.jenis] + '</span>' +
+        (t.jenis === 'KELUAR' && !t.udId ? ' <span class="badge amber">⚠ pilih UD</span>' : '') + '</div>' +
         '<div class="meta">' + esc(meta) + '</div><div class="meta">' + t.items.length + ' barang: ' +
         esc(t.items.slice(0, 3).map(function (i) { return i.nama; }).join(', ') + (t.items.length > 3 ? ', …' : '')) + '</div></div>' +
         '<div class="right nowrap"><b>' + (t.jenis === 'KELUAR' ? App.rp(t.total) : App.qty(t.totalQty)) + '</b></div></div>';
@@ -118,8 +119,9 @@
     h += '</table></div>';
 
     var foot = '<button class="btn red" data-a="hapus">🗑 Hapus</button><button class="btn" data-a="edit">✏️ Edit</button>';
+    if (keluar && !t.udId) h += '<div class="alert amber mt">⚠ Transaksi ini belum punya UD. Tekan <b>✏️ Edit</b>, pilih UD untuk setiap barang, lalu Simpan. Barang akan masuk ke transaksi UD itu (dengan nomor INV & nota), lalu nota & invoice bisa dicetak.</div>';
     if (keluar && App.punyaNota(ud)) foot += '<button class="btn" data-a="nota">🧾 Nota</button>';
-    if (keluar) foot += '<button class="btn pri" data-a="invoice">📄 Invoice</button>';
+    if (keluar && t.udId) foot += '<button class="btn pri" data-a="invoice">📄 Invoice</button>';
     var m = App.modal({ judul: keluar ? App.namaUd(t.udId) + ' — ' + (t.noInv || '') : LABEL_JENIS[t.jenis], isi: h, foot: foot, lebar: true });
     m.foot.addEventListener('click', function (e) {
       var a = e.target.closest('[data-a]');

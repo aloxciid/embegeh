@@ -5,7 +5,7 @@
 
 var APP = {
   NAMA: 'EMBEGEH',
-  VERSI: '2026-12-19.7',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
+  VERSI: '2026-12-19.8',          // naikkan bersama App.VERSI_SERVER di docs/js/core.js
   FOLDER: 'EMBEGEH',          // folder utama di Google Drive
   DB_NAMA: 'DB_Utama',
   MAKS_SESI: 100,             // jumlah perangkat login yang diingat (sesi tidak kedaluwarsa)

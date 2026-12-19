@@ -202,14 +202,35 @@ cek('edit: pindah barang ke UD lain (gabung ke transaksi yang ada / buat baru / 
   sisa.forEach((t) => ok(api('hapusTransaksi', { id: t.id, bulan: '2026-12' }, token)));
 });
 
+cek('simpan tanpa UD, lalu pilih UD lewat edit → masuk transaksi UD itu', () => {
+  const r = ok(api('simpanTransaksi', { jenis: 'KELUAR', tanggal: '2026-12-15', pelangganId: 'P1', items: [
+    { nama: 'Cuka Makan Dixie 650ml', qty: 5, satuan: 'BTL', harga: 8000 },
+    { nama: 'Beras Mujur Maik', qty: 50, satuan: 'KG', harga: 14900, udId: 'UD4' }] }, token)).transaksi;
+  assert.strictEqual(r.length, 2);
+  const tanpa = r.find((t) => !t.udId);
+  assert.strictEqual(tanpa.noInv, '', 'tanpa UD belum ada nomor INV');
+  assert.strictEqual(tanpa.noNota, '');
+  assert.match(api('invoicePdf', { id: tanpa.id, bulan: '2026-12' }, token).error, /UD transaksi ini tidak ditemukan/);
+  const hikam = r.find((t) => t.udId === 'UD4');
+  const e = ok(api('simpanTransaksi', { id: tanpa.id, bulanLama: '2026-12', jenis: 'KELUAR', tanggal: '2026-12-15', pelangganId: 'P1',
+    items: [{ nama: 'Cuka Makan Dixie 650ml', qty: 5, satuan: 'BTL', harga: 8000, udId: 'UD4' }] }, token));
+  assert.strictEqual(e.dihapus, true);
+  assert.strictEqual(e.pindahan[0].transaksi.id, hikam.id, 'masuk ke transaksi HIKAM yang dibuat bersamaan');
+  assert.strictEqual(e.pindahan[0].transaksi.items.length, 2);
+  assert.strictEqual(e.pindahan[0].transaksi.total, 745000 + 40000);
+  ok(api('hapusTransaksi', { id: hikam.id, bulan: '2026-12' }, token));
+});
+
 cek('kirim ulang reqId yang sama tidak membuat transaksi dobel', () => {
   const r = ok(api('simpanTransaksi', { jenis: 'KELUAR', tanggal: '2026-12-18', pelangganId: 'P1', items: [{ barangId: brgA.id, nama: 'x', qty: 1, harga: 1, udId: 'UD2' }] }, token, 'req-1'));
   assert.deepStrictEqual(r.transaksi.map((t) => t.id).sort(), hasilKeluar.map((t) => t.id).sort());
   assert.strictEqual(ctx.bacaTabel_('Transaksi').length, 2);
 });
 
-cek('validasi: UD wajib, qty > 0', () => {
-  assert.match(api('simpanTransaksi', { jenis: 'KELUAR', tanggal: '2026-12-18', items: [{ nama: 'Tanpa master', qty: 1, harga: 1 }] }, token).error, /Pilih UD/);
+cek('validasi: UD boleh kosong (Tanpa UD), qty > 0', () => {
+  const t = ok(api('simpanTransaksi', { jenis: 'KELUAR', tanggal: '2026-12-18', items: [{ nama: 'Tanpa master', qty: 1, harga: 1 }] }, token)).transaksi[0];
+  assert.strictEqual(t.udId, '');
+  ok(api('hapusTransaksi', { id: t.id, bulan: '2026-12' }, token));
   assert.match(api('simpanTransaksi', { jenis: 'KELUAR', tanggal: '2026-12-18', items: [{ nama: 'A', qty: 0, udId: 'UD1' }] }, token).error, /tidak valid/);
 });
 

@@ -155,6 +155,26 @@ const URL = 'http://localhost:' + PORT + '/';
   const najiyah = await page.locator('.list-item', { hasText: 'UD. NAJIYAH' }).first().textContent();
   hasil.push('NAJIYAH sekarang: ' + najiyah.replace(/\s+/g, ' ').slice(0, 140));
 
+  // Simpan tanpa UD, lalu pilih UD di Riwayat
+  await page.goto(URL + '#/keluar');
+  await page.waitForSelector('[data-cari]');
+  await tambah('gulavit', 3);
+  await page.locator('[data-items] [data-i="udId"]').last().selectOption('');
+  await page.click('[data-aksi="simpan"]');
+  await page.waitForSelector('.modal h3:text("Penjualan tersimpan ✓")');
+  hasil.push('tanpa UD: ' + (await page.locator('.modal .card').first().textContent()).replace(/\s+/g, ' ').slice(0, 120));
+  await page.locator('.modal-bg').last().locator('.btn.pri').click();
+  await page.goto(URL + '#/riwayat');
+  await page.waitForSelector('.list-item');
+  await page.locator('.list-item', { hasText: 'pilih UD' }).first().click();
+  await page.click('.modal [data-a="edit"]');
+  await page.waitForSelector('.modal .form-trx [data-i="udId"]');
+  await page.locator('.modal [data-i="udId"]').first().selectOption('UD2');
+  await page.click('.modal [data-aksi="simpan"]');
+  await page.waitForSelector('.toast:text-matches("Transaksi asal kosong")');
+  hasil.push('UD dipilih: ' + await page.locator('.toast', { hasText: 'Transaksi asal kosong' }).textContent());
+  await page.keyboard.press('Escape');
+
   // Barang, laporan, pengaturan
   await page.goto(URL + '#/barang');
   await page.waitForSelector('table.t tr.klik');
@@ -205,8 +225,9 @@ const URL = 'http://localhost:' + PORT + '/';
   hasil.push('hapus dari baris: sisa ' + (await page.locator('.list-item').count()) + ' realisasi');
 
   // Pagination & pencarian realisasi (23 realisasi)
+  const hariIniBrowser = await page.evaluate(() => App.hariIniLokal());
   for (let i = 1; i <= 23; i++) {
-    api('simpanRealisasi', { tanggalPo: '2026-12-18', tanggalDis: '2026-12-' + String(Math.min(i, 28)).padStart(2, '0'), jenis: 'KELUAR', pelangganId: 'P1', udIds: ['UD1', 'UD2', 'UD3', 'UD4'] }, tok);
+    const rr = api('simpanRealisasi', { tanggalPo: hariIniBrowser, tanggalDis: '2026-12-' + String(Math.min(i, 28)).padStart(2, '0'), jenis: 'KELUAR', pelangganId: 'P1', udIds: ['UD1', 'UD2', 'UD3', 'UD4'] }, tok);
   }
   await page.goto(URL + '#/beranda');
   await page.goto(URL + '#/realisasi');

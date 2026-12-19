@@ -135,7 +135,7 @@
           var tot = grup[k].reduce(function (a, i) { return a + subtotal(f.items[i]); }, 0);
           var udK = App.ud(k);
           var manual = keluar && !edit && udK && udK.notaMode === 'MANUAL';
-          return '<div class="ud-group"><div class="ud-head"><span>' + (k ? esc(App.namaUd(k)) : '<span style="color:var(--red)">⚠ UD belum dipilih</span>') +
+          return '<div class="ud-group"><div class="ud-head"><span>' + (k ? esc(App.namaUd(k)) : '<span style="color:var(--amber)">⚠ Tanpa UD <span class="small" style="font-weight:500">(bisa dipilih nanti lewat Edit di Riwayat)</span></span>') +
             '</span><span>' + App.rp(tot) + '</span></div>' +
             (manual ? '<div class="row" style="padding:8px 12px;background:#fffdf5;border-top:1px solid #f0f2f4"><label class="f" style="margin:0;white-space:nowrap">No. nota</label>' +
               '<input class="in sm" style="max-width:200px" data-nota-manual="' + esc(k) + '" value="' + esc((f.notaManual || {})[k] || '') + '" placeholder="isi nomor nota"></div>' : '') +
@@ -327,7 +327,7 @@
         if (!it.nama) return 'Nama barang baris ' + (i + 1) + ' kosong.';
         var q = Number(it.qty);
         if (it.qty === '' || isNaN(q) || (jenis === 'OPNAME' ? q === 0 : q <= 0)) return 'Jumlah "' + it.nama + '" belum benar.';
-        if (pilihUd && !it.udId) return 'Pilih UD untuk "' + it.nama + '".';
+        if (real && !it.udId) return 'Pilih UD untuk "' + it.nama + '".';
       }
       if ((keluar || real) && !f.pelangganId) return 'Pilih pelanggan.';
       if (keluar && !edit) {

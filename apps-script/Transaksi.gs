@@ -81,12 +81,12 @@ function nomorNotaBaru_(ud, nota, notaManual) {
 
 /** Buat transaksi penjualan baru, dipecah per UD. Dipakai juga oleh Realisasi. */
 function buatKeluar_(data, tanggal, items, user) {
-  var barangMap = petaBarang_();
   var grupUd = {};
   var urutanUd = [];
   items.forEach(function (it) {
-    var udId = it.udId || (barangMap[it.barangId] || {}).udId || '';
-    if (!udId) throw new Error('Pilih UD untuk barang "' + it.nama + '".');
+    // UD mengikuti pilihan di form (kosong = Tanpa UD, dipilih nanti lewat Edit)
+    var udId = it.udId || '';
+    // UD boleh kosong: disimpan sebagai transaksi "Tanpa UD", UD dipilih nanti lewat Edit di Riwayat
     if (!grupUd[udId]) { grupUd[udId] = []; urutanUd.push(udId); }
     grupUd[udId].push(it);
   });
@@ -96,6 +96,16 @@ function buatKeluar_(data, tanggal, items, user) {
   var grup = data.grup || (urutanUd.length > 1 ? 'G' + Utilities.formatDate(new Date(), tz_(), 'yyMMddHHmmss') + acak_(3) : '');
   var dibuat = [];
   urutanUd.forEach(function (udId) {
+    if (!udId) {
+      // Tanpa UD: belum ada nomor INV & nota (diberikan saat dipindah ke UD lewat Edit)
+      dibuat.push(tulisTrxBaru_({
+        id: idTrx_(tanggal), jenis: JENIS.KELUAR, grup: grup, udId: '',
+        pelangganId: String(data.pelangganId || ''), tanggal: tanggal, jam: jamAcak_('09:00', '21:00'),
+        tenggat: data.tenggat ? cekTanggal_(data.tenggat, 'Tenggat') : tambahHari_(tanggal, 2),
+        noNota: '', noInv: '', catatan: String(data.catatan || ''), oleh: user.nama, dibuat: sekarangIso_(), diubah: ''
+      }, grupUd[udId]));
+      return;
+    }
     var ud = udRows.filter(function (u) { return u.id === udId; })[0];
     if (!ud) throw new Error('UD ' + udId + ' tidak ditemukan.');
     var t = {

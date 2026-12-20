@@ -81,7 +81,10 @@
     daftar.forEach(function (t) {
       if (t.tanggal !== tglTerakhir) {
         tglTerakhir = t.tanggal;
-        h += '<div class="list-group-title" style="padding-left:12px">' + esc(App.tglPanjang(t.tanggal)) + '</div>';
+        var hariIni = daftar.filter(function (x) { return x.tanggal === t.tanggal; });
+        var totHari = hariIni.reduce(function (a, x) { return a + (x.jenis === 'KELUAR' ? x.total : 0); }, 0);
+        h += '<div class="judul-tanggal"><span>📅 ' + esc(App.tglPanjang(t.tanggal)) + '</span>' +
+          '<span class="jml">' + hariIni.length + ' transaksi' + (totHari ? ' · ' + App.rp(totHari) : '') + '</span></div>';
       }
       var pel = App.pelanggan(t.pelangganId);
       var judul = t.jenis === 'KELUAR' ? App.namaUd(t.udId) : LABEL_JENIS[t.jenis];
